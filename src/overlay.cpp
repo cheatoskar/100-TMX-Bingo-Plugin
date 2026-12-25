@@ -1073,6 +1073,37 @@ void drawToast(const std::string& text, double until) {
   ImGui::Dummy(ImVec2(width, h));
 }
 
+/**
+ * "Replay uploaded", in the top right corner over the game, for a few seconds.
+ * Click-through, so it never takes the mouse from a run.
+ */
+void drawPopup(const State& state) {
+  const double left = state.popupUntil - nowSeconds();
+  if (state.popup.empty() || left <= 0) return;
+  const float alpha = static_cast<float>(std::min(1.0, left / 0.4));
+  const ImVec4 colour = state.popupKind == State::News::Good ? kOpen : state.popupKind == State::News::Bad ? kWarn : g_accentHi;
+  const float margin = 24.0f * g_scale;
+  ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - margin, margin), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+  ImGui::SetNextWindowSizeConstraints(ImVec2(240.0f * g_scale, 0.0f), ImVec2(420.0f * g_scale, FLT_MAX));
+  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f * g_scale, 10.0f * g_scale));
+  if (ImGui::Begin("##tmx-popup", nullptr,
+                   ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                       ImGuiWindowFlags_NoFocusOnAppearing)) {
+    const ImVec2 p = ImGui::GetWindowPos();
+    ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + 4.0f * g_scale, p.y + ImGui::GetWindowHeight()), col(colour));
+    ImGui::PushTextWrapPos(400.0f * g_scale);
+    ImGui::PushFont(g_fontTitle);
+    ImGui::TextColored(colour, "%s", state.popup.c_str());
+    ImGui::PopFont();
+    if (!state.popupMap.empty()) ImGui::TextUnformatted(state.popupMap.c_str());
+    ImGui::PopTextWrapPos();
+  }
+  ImGui::End();
+  ImGui::PopStyleVar(2);
+}
+
 // A tile index that still names a tile on this board, or -1.
 const Tile* tileAt(const BoardView& board, int idx) {
   if (idx < 0) return nullptr;
@@ -1798,17 +1829,17 @@ void drawConnectionPage(const State& state) {
     // The only switch here that opens a socket, so what that means is said
     // right under it.
     bool bridgeOn = config().bridge;
-    if (switchRow("Upload replays via browser extension", &bridgeOn)) bridge::setEnabled(bridgeOn);
-    muted("New personal bests are handed to the 100%% TMX browser extension, which uploads them to TMX with your "
-          "session. The mod never sees your TMX login.");
+    if (switchRow("Upload replays automatically", &bridgeOn)) bridge::setEnabled(bridgeOn);
+    muted("TM Horizon or the 100%% TMX browser extension uploads your new personal bests with your TMX login. The mod "
+          "never sees it.");
     if (config().bridge) {
       const bridge::Status bridgeState = bridge::status();
       if (!bridgeState.running) {
         ImGui::TextColored(kWarn, "No free port (second game running?)");
       } else if (bridgeState.paired) {
-        ImGui::TextColored(kOpen, "Listening on 127.0.0.1:%d - extension connected", bridgeState.port);
+        ImGui::TextColored(kOpen, "Listening on 127.0.0.1:%d - connected", bridgeState.port);
       } else {
-        ImGui::TextColored(g_muted, "Listening on 127.0.0.1:%d - waiting for the extension", bridgeState.port);
+        ImGui::TextColored(g_muted, "Listening on 127.0.0.1:%d - waiting for TM Horizon or the extension", bridgeState.port);
       }
       // The key itself is not printed: it is a secret from the other programs
       // on this machine, and a streamed screen is one of them.
@@ -1817,7 +1848,7 @@ void drawConnectionPage(const State& state) {
         toastHere("Key copied - paste it into the extension.");
       }
       if (bridgeState.queued > 0) {
-        ImGui::TextColored(kMine, "%d replay%s waiting for the browser", bridgeState.queued,
+        ImGui::TextColored(kMine, "%d replay%s waiting", bridgeState.queued,
                            bridgeState.queued == 1 ? "" : "s");
       }
       if (!bridgeState.lastResult.empty()) ImGui::TextColored(g_muted, "Last: %s", bridgeState.lastResult.c_str());
@@ -2651,6 +2682,7 @@ void draw(IDirect3DDevice9* device) {
 
   drawPanel(state);
   if (g_uiOpen) drawMenu(state);
+  drawPopup(state);
 
   ImGui::EndFrame();
   ImGui::Render();

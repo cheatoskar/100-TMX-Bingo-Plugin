@@ -296,6 +296,14 @@ struct State {
   // A line that fades: the answer to the last thing the player pressed.
   std::string toast;
   double toastUntil = 0;
+
+  // The upload's news, over the game and not in a panel: it comes seconds after
+  // the finish, when both panels may be hidden or folded.
+  enum class News { Busy, Good, Bad };
+  std::string popup;
+  std::string popupMap;
+  double popupUntil = 0;
+  News popupKind = News::Busy;
 };
 
 // Commands travel the other way: the overlay pushes, the worker performs.

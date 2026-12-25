@@ -12,7 +12,7 @@ it shows
 - its TMX top 10.
 
 It also shows the weekly bingo board of 100tmx.com and starts its maps, and it
-hands your replays to the browser extension that uploads them to TMX.
+can have your replays uploaded to TMX by itself.
 
 **Looking for maps to finish?** The
 [Legacy Randomizer](https://github.com/cheatoskar/legacy-randomizer) loads random
@@ -170,13 +170,21 @@ so two people don't grind the same map by accident.
 
 ## Uploading replays
 
-TMX has no upload API, so the mod hands your autosaved replays to the
-[TMX Universal Track Downloader](https://github.com/cheatoskar/TMX-Downloader)
-browser extension, which uploads them using your normal TMX login. The mod
-never sees that login.
+TMX has no upload API, so the mod can't upload on its own. It hands your
+autosaved replays to a program that is signed in to TMX as you, and never sees
+that login. When the replay is up, "Replay uploaded" pops up over the game.
+
+Switch on **F9 → Connection → Upload replays automatically**, then use one of:
+
+**TM Horizon** ([launcher](https://github.com/cheatoskar/tm-horizon), needs a
+version newer than 0.5.10 to connect without a question): switch on
+**Settings → TMX upload** for your game there. That's all.
+
+**The browser extension**
+[TMX Universal Track Downloader](https://github.com/cheatoskar/TMX-Downloader):
 
 1. Install the extension.
-2. In game: **F9 → Connection → Upload replays via browser extension**.
+2. In game: **F9 → Connection → Upload replays automatically**.
 
    ![The upload switch on the Connection page](images/Step1.png)
 
@@ -219,7 +227,7 @@ everything.
 
 Nothing is sent until you connect. After that the mod sends the ID of the map
 you're on and the weekly tiles you ask it to verify. Sharing what you play can be turned off. Replays go from your PC
-through the browser extension to TMX, never to 100tmx.com.
+through TM Horizon or the browser extension to TMX, never to 100tmx.com.
 
 The mod only reads the game's memory and never changes the game or its files.
 It can't give you credit in the 100% project either: that only comes from
@@ -306,7 +314,7 @@ release.
 | `overlay.cpp` | panels and menu |
 | `game.cpp` | reads map, race time, finish and speed from the game |
 | `worker.cpp` | talks to the website, on its own thread |
-| `bridge.cpp` | local connection for the browser extension |
+| `bridge.cpp` | local connection for TM Horizon and the browser extension |
 | `config.cpp`, `log.cpp` | ini and log |
 | `http.cpp`, `json.h` | WinHTTP and a small JSON reader |
 

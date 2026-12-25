@@ -313,18 +313,35 @@ void toast(const std::string& text, double seconds = 12.0) {
   });
 }
 
+void popup(const std::string& text, const std::string& map, State::News kind, double seconds) {
+  shared().write([&](State& s) {
+    s.popup = text;
+    s.popupMap = map;
+    s.popupKind = kind;
+    s.popupUntil = nowSeconds() + seconds;
+  });
+}
+
 // -------------------------------------------------------------- one client
 
 std::string handleRequest(const std::string& method,
                           const std::string& path,
                           const std::string& query,
                           const std::string& key,
+                          bool launcher,
                           const std::string& body) {
   // Two requests take no key, because they are how a browser comes to have
   // one. Neither gives anything away: the first says a mod is here, the second
   // asks a question that only the player, in the game, can answer yes to.
   if (method == "GET" && path == "/v1/ping") {
     return jsonResponse(200, std::string("{\"ok\":true,\"mod\":") + Json::quote(TMX_VERSION_A) + "}");
+  }
+
+  // TM Horizon is a program of the player's own, installed by them, and it has
+  // its own switch for uploads: no second question for it here.
+  if (method == "POST" && path == "/v1/pair" && launcher) {
+    log::line("bridge: TM Horizon is connected");
+    return jsonResponse(200, std::string("{\"ok\":true,\"key\":") + Json::quote(config().copy(config().bridgeKey)) + "}");
   }
 
   if (method == "POST" && path == "/v1/pair") {
@@ -423,6 +440,7 @@ std::string handleRequest(const std::string& method,
       g_lastResult = what;
     }
     toast(what);
+    popup(ok ? "Replay uploaded" : what, done.mapName, ok ? State::News::Good : State::News::Bad, 7.0);
     log::line("bridge: %s (%s)", what.c_str(), done.fileName.c_str());
     return jsonResponse(200, "{\"ok\":true}");
   }
@@ -464,6 +482,8 @@ void serve(SOCKET client) {
     // The two headers this speaks: the key, and how much body to wait for.
     std::string key;
     std::string host;
+    bool horizon = false;  // the launcher says so in a header no web page can send here
+    bool origin = false;   // and a browser always gives itself away on a POST
     size_t contentLength = 0;
     size_t at = head.find("\r\n");
     while (at != std::string::npos) {
@@ -477,6 +497,8 @@ void serve(SOCKET client) {
         for (char& c : name) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
         if (name == "x-tmx-key") key = value;
         else if (name == "host") host = value;
+        else if (name == "x-tmx-client") horizon = value == "tm-horizon";
+        else if (name == "origin") origin = true;
         else if (name == "content-length") contentLength = static_cast<size_t>(atoi(value.c_str()));
       }
       at = end;
@@ -503,7 +525,7 @@ void serve(SOCKET client) {
     const bool localHost = host.rfind("127.0.0.1:", 0) == 0 || host.rfind("localhost:", 0) == 0 ||
                            host == "127.0.0.1" || host == "localhost";
     const std::string answer =
-        localHost ? handleRequest(method, path, query, key, body)
+        localHost ? handleRequest(method, path, query, key, horizon && !origin, body)
                   : jsonResponse(403, "{\"ok\":false,\"error\":\"only the extension may talk to the mod\"}");
     if (!localHost) log::once("bridge-refused", "bridge: refused a request for host '%s'", host.c_str());
     size_t sent = 0;
@@ -701,8 +723,8 @@ bool offerFinish(const std::string& site, int trackId, const std::string& mapNam
 
   log::line("bridge: queued %s for upload (%s, %s)", found.name.c_str(), site.c_str(),
             found.verified ? "uid confirmed" : "uid not confirmed");
-  toast(g_paired ? "Uploading your replay through the browser..."
-                 : "Replay ready - open a TMX tab with the extension to upload it.");
+  toast(g_paired ? "Uploading your replay..." : "Replay ready - start TM Horizon, or open a TMX tab with the extension.");
+  if (g_paired) popup("Uploading replay...", pending.mapName, State::News::Busy, 20.0);
   return true;
 }
 

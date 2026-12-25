@@ -155,8 +155,12 @@ void fillState(const std::string& scene) {
                 {"Kestrel", colours[2], 4, 0, 4, false, 0},
                 {"Ayla", colours[3], 2, 0, 2, false, 0}};
 
-    s.toast = "Replay handed to the browser.";
+    s.toast = "Replay uploaded to TMX.";
     s.toastUntil = 1e12;
+    s.popup = "Replay uploaded";
+    s.popupMap = "[PL] Paradise Lost";
+    s.popupKind = State::News::Good;
+    s.popupUntil = 1e12;
     s.bingoToast = "Tile 3 taken by Kestrel";
     s.bingoToastUntil = 1e12;
     if (scene == "about" || scene == "panel-update") {
