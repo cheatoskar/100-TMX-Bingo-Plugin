@@ -168,6 +168,15 @@ too.
 With **Share what I am playing** on, the website marks the map as being played,
 so two people don't grind the same map by accident.
 
+## Original, Sunrise and Nations ESWC
+
+There is a second version of this mod, a plugin for the
+[Horizon Client](https://github.com/cheatoskar/horizon-client). It runs in all
+five old games, Forever included, and does the same for a map: open or not, who
+else is on it, the weekly bingo card. Its source and packages are in
+[horizon/](horizon/docs.md). The double pack also has the
+[Legacy Randomizer](https://github.com/cheatoskar/legacy-randomizer).
+
 ## Uploading replays
 
 TMX has no upload API, so the mod can't upload on its own. It hands your

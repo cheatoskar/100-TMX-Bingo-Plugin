@@ -1,0 +1,20 @@
+{
+  "id": "tmx100",
+  "name": "100% TMX",
+  "version": "0.1.0",
+  "dll": "tmx100.dll",
+  "games": [
+    "eswc",
+    "sunrise",
+    "original",
+    "tmnf",
+    "tmuf"
+  ],
+  "online": "online-ok",
+  "abi": 1,
+  "description": "Is this map still unfinished on TMX, and who else drives it.",
+  "author": "cheatoskar",
+  "icon": "icon.png",
+  "enabled_by_default": true,
+  "ui": { "min_w": 420, "min_h": 320, "pref_w": 960, "pref_h": 680 }
+}
