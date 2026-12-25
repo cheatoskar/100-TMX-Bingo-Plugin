@@ -2,3 +2,6 @@
 #include "../src/resources.h"
 
 TMX_RES_LOGO RCDATA "logo.png"
+TMX_RES_FONT_BODY RCDATA "../third_party/horizon-ui/fonts/Barlow-Medium.ttf"
+TMX_RES_FONT_LABEL RCDATA "../third_party/horizon-ui/fonts/BarlowCondensed-Bold.ttf"
+TMX_RES_FONT_TITLE RCDATA "../third_party/horizon-ui/fonts/BarlowCondensed-ExtraBoldItalic.ttf"

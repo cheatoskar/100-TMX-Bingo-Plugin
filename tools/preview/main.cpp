@@ -187,6 +187,8 @@ int main(int argc, char** argv) {
     if (arg == "click" && i + 2 < argc) {
       clicks.push_back({atoi(argv[i + 1]), atoi(argv[i + 2])});
       i += 2;
+    } else if (arg == "theme" && i + 1 < argc) {
+      config().theme = atoi(argv[++i]);
     } else if (arg.find('x') != std::string::npos) {
       sscanf_s(arg.c_str(), "%dx%d", &width, &height);
     }

@@ -62,6 +62,10 @@ void refusePairing() {}
 void setEnabled(bool) {}
 }  // namespace bridge
 
+namespace game {
+std::string variant() { return "tmnf"; }
+}  // namespace game
+
 namespace worker {
 void releaseNow() {}
 }  // namespace worker

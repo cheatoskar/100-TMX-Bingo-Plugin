@@ -65,6 +65,7 @@ struct Config {
    */
   int panelInput = 0;
   float overlayAlpha = 0.85f;
+  int theme = 0;  // 0 Stadium, 1 Exchange, 2 Classic (the look up to 1.1), as in Horizon Client
 
   // The board the panel is showing, remembered across sessions.
   std::string board;

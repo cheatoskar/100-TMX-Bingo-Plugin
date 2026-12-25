@@ -12,6 +12,7 @@ The 100% TMX project status right inside **TrackMania Nations & United Forever**
 
 - The weekly bingo board of 100tmx.com is still here, shows up by itself and starts its maps.
 - Private bingo boards moved out, into a bingo mod of their own.
+- **Three themes**, as in my other mods: Stadium (new default), Exchange and Classic, the look you know. Pick one under **Settings**.
 - Map status, marks, the TMX top 10 and the replay upload work as before.
 
 ---

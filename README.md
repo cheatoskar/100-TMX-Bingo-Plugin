@@ -209,6 +209,9 @@ The menu has pages for the current map (including the TMX top 10), the weekly
 bingo, the connection, settings, a **Status** page that's useful for bug
 reports, and **About**.
 
+**Settings → Theme** has the three looks of my other mods: Stadium, Exchange and
+Classic.
+
 Settings are saved in `Documents\100TMX\config.ini`. Delete it to reset
 everything.
 
@@ -318,6 +321,9 @@ ideas, design and testing are mine. Found a bug? Open an
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT)
 - [Twinkie](https://github.com/flownyy/Twinkie) (MIT, Ahmad Saleh), for where
   TmForever keeps the current map
+- Buttons, colours and fonts of the themes from
+  [Horizon Client](https://github.com/cheatoskar/horizon-client) (MIT), with
+  Barlow (SIL Open Font License)
 - [TMInterface](https://github.com/donadigo/TMInterfaceClientPython), for the
   layout of the player state
 

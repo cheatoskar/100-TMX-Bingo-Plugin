@@ -31,6 +31,8 @@
 #include "imgui.h"
 #include "backends/imgui_impl_dx9.h"
 #include "backends/imgui_impl_win32.h"
+#include "ckui.h"
+#include "ui_theme.h"
 #include "state.h"
 #include "resources.h"
 #include "textures.h"
@@ -91,11 +93,18 @@ enum Page { kPlaying, kBingo, kConnection, kSettings, kStatus, kAbout, kPageCoun
 
 // ------------------------------------------------------------------ colours
 //
-// The site's red is the menu's accent - it is what 100tmx.com looks like, and
-// it keeps this menu apart from the shaders' orange one at a glance. Switches
-// that are on are green, not red: a red switch reads as a warning.
-const ImVec4 kAccent(0.85f, 0.16f, 0.16f, 1.0f);   // #d92828
-const ImVec4 kAccentHi(1.00f, 0.27f, 0.27f, 1.0f);  // #ff4545
+// The accent, the greys and the shapes come from the theme (applyTheme). Classic is this mod's first look, with the
+// site's red as its accent. The colours below them mean something and are the same in every theme. Switches that are on
+// are never red: a red switch reads as a warning.
+ck::Look g_look;                                   // the theme for ck:: buttons and switches
+int g_theme = -1;                                  // the one applied, horizon::ui::kTheme*
+ImVec4 g_accent(0.85f, 0.16f, 0.16f, 1.0f);
+ImVec4 g_accentHi(1.00f, 0.27f, 0.27f, 1.0f);
+ImVec4 g_accentInk(1.0f, 1.0f, 1.0f, 1.0f);        // text on a filled accent
+ImVec4 g_muted(0.62f, 0.64f, 0.70f, 1.0f);
+ImVec4 g_card(0.12f, 0.13f, 0.165f, 0.92f);        // the boxes on a page
+bool classic() { return g_theme == horizon::ui::kThemeClassic; }
+float rounded(float px) { return g_theme == horizon::ui::kThemeStadium ? 0.0f : px * g_scale; }
 const ImVec4 kOpen(0.36f, 0.78f, 0.44f, 1.0f);
 // An unclaimed tile is neutral, not good news - green on twenty-five of them
 // drowned out the one colour that means something: a player's.
@@ -106,12 +115,12 @@ const ImVec4 kTaken(0.91f, 0.35f, 0.35f, 1.0f);
 const ImVec4 kDone(0.72f, 0.72f, 0.75f, 1.0f);
 const ImVec4 kMine(1.00f, 0.78f, 0.24f, 1.0f);
 const ImVec4 kWarn(0.95f, 0.55f, 0.35f, 1.0f);
-const ImVec4 kMuted(0.62f, 0.64f, 0.70f, 1.0f);
 const ImVec4 kInfo(0.38f, 0.58f, 0.90f, 1.0f);
 
 // Each panel has its own muted colour on its title bar, so the menu can be
 // found your way around by colour as well as by name.
 ImVec4 sectionColour(const char* title) {
+  if (!classic()) return g_accent;
   struct Entry {
     const char* title;
     ImVec4 colour;
@@ -131,7 +140,7 @@ ImVec4 sectionColour(const char* title) {
   for (const Entry& e : kColours) {
     if (!strcmp(e.title, title)) return e.colour;
   }
-  return kAccent;
+  return g_accent;
 }
 
 // ------------------------------------------------------------------ helpers
@@ -395,6 +404,11 @@ void publishMouseOwner() {
 // An on/off switch: a pill with a knob that slides over.
 bool toggle(const char* id, bool* value) {
   const float h = ImGui::GetFrameHeight(), w = h * 1.8f;
+  if (!classic()) {
+    const bool pressed = ck::toggle(g_look, id, ImVec2(w, h), *value);
+    if (pressed) *value = !*value;
+    return pressed;
+  }
   const ImVec2 p = ImGui::GetCursorScreenPos();
   const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, h));
   if (clicked) *value = !*value;
@@ -440,7 +454,16 @@ bool switchRow(const char* label, bool* value, const char* tooltip = nullptr) {
 }
 
 // A rounded chip that is either on or off.
-bool chip(const char* label, bool on, const ImVec4& tint = kAccent) {
+bool chip(const char* label, bool on, const ImVec4& tint = g_accent) {
+  if (!classic()) {
+    if (!on || &tint == &g_accent) return ck::button(g_look, label, ImVec2(0, 0), on);
+    ImGui::PushStyleColor(ImGuiCol_Button, tint);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, tint);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
+    const bool pressed = ck::button(g_look, label);
+    ImGui::PopStyleColor(3);
+    return pressed;
+  }
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
   ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(tint.x, tint.y, tint.z, 0.85f) : ImVec4(0.16f, 0.17f, 0.21f, 1.0f));
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? tint : ImVec4(0.22f, 0.23f, 0.28f, 1.0f));
@@ -457,9 +480,10 @@ bool chip(const char* label, bool on, const ImVec4& tint = kAccent) {
 enum class Tone { Normal, Primary, Good, Danger };
 
 bool button(const char* label, Tone tone = Tone::Normal, const ImVec2& size = ImVec2(0, 0)) {
+  if (!classic() && (tone == Tone::Normal || tone == Tone::Primary)) return ck::button(g_look, label, size, tone == Tone::Primary);
   ImVec4 base(0.20f, 0.21f, 0.26f, 1.0f);
   switch (tone) {
-    case Tone::Primary: base = kAccent; break;
+    case Tone::Primary: base = g_accent; break;
     case Tone::Good: base = ImVec4(0.20f, 0.55f, 0.30f, 1.0f); break;
     case Tone::Danger: base = ImVec4(0.55f, 0.16f, 0.16f, 1.0f); break;
     default: break;
@@ -470,15 +494,16 @@ bool button(const char* label, Tone tone = Tone::Normal, const ImVec2& size = Im
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(base.x * 0.85f, base.y * 0.85f, base.z * 0.85f, 1.0f));
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
-  const bool clicked = ImGui::Button(label, size);
+  const bool clicked = classic() ? ImGui::Button(label, size) : ck::button(g_look, label, size);
   ImGui::PopStyleColor(4);
   return clicked;
 }
 
 // Keeps the next button on this line when it fits, else starts a new line.
 void sameLineIfRoom(const char* nextLabel) {
-  const float need = ImGui::CalcTextSize(nextLabel, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f +
-                     ImGui::GetStyle().ItemSpacing.x;
+  const float width = classic() ? ImGui::CalcTextSize(nextLabel, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f
+                                : ck::buttonSize(g_look, nextLabel).x;
+  const float need = width + ImGui::GetStyle().ItemSpacing.x;
   ImGui::SameLine();
   if (ImGui::GetContentRegionAvail().x < need) ImGui::NewLine();
 }
@@ -488,7 +513,7 @@ void pageTitle(const char* title, const char* hint) {
   ImGui::PushFont(g_fontTitle);
   ImGui::TextUnformatted(title);
   ImGui::PopFont();
-  ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+  ImGui::PushStyleColor(ImGuiCol_Text, g_muted);
   ImGui::TextWrapped("%s", hint);
   ImGui::PopStyleColor();
   ImGui::Spacing();
@@ -497,7 +522,7 @@ void pageTitle(const char* title, const char* hint) {
 void muted(const char* fmt, ...) {
   va_list args;
   va_start(args, fmt);
-  ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+  ImGui::PushStyleColor(ImGuiCol_Text, g_muted);
   ImGui::TextWrappedV(fmt, args);
   ImGui::PopStyleColor();
   va_end(args);
@@ -533,7 +558,7 @@ ImVec2 tag(ImDrawList* draw, ImVec2 at, const char* text, ImU32 background, ImU3
   const ImVec2 size = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text);
   const float padX = fontSize * 0.45f, padY = fontSize * 0.14f;
   const ImVec2 end(at.x + size.x + padX * 2.0f, at.y + size.y + padY * 2.0f);
-  draw->AddRectFilled(at, end, background, (end.y - at.y) * 0.5f);
+  draw->AddRectFilled(at, end, background, std::min((end.y - at.y) * 0.5f, rounded(100.0f)));
   draw->AddText(ImGui::GetFont(), fontSize, ImVec2(at.x + padX, at.y + padY), foreground, text);
   return ImVec2(end.x - at.x, end.y - at.y);
 }
@@ -548,12 +573,12 @@ class Panel {
  public:
   explicit Panel(const char* title) {
     const ImVec4 c = sectionColour(title);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.12f, 0.13f, 0.165f, 0.92f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, g_card);
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.07f));
     ImGui::PushStyleColor(ImGuiCol_CheckMark, c);
     ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(c.x, c.y, c.z, 0.90f));
     ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, c);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f * g_scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, rounded(8.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f * g_scale, 10.0f * g_scale));
     // The wheel scrolls the page, not the (never scrolling) panel.
     ImGui::BeginChild(title, ImVec2(0.0f, 0.0f),
@@ -645,7 +670,7 @@ struct Verdict {
 
 // What the site says about a map, as a word for its corner and a line under it.
 Verdict verdictOf(const MapStatus& map) {
-  if (!map.onExchange) return {"NOT ON TMX", kMuted, "Not on an exchange."};
+  if (!map.onExchange) return {"NOT ON TMX", g_muted, "Not on an exchange."};
   if (map.excluded == 1) return {"EXCLUDED", kWarn, "On the exclusion list"};
   if (map.open == 1) return {"OPEN", kOpen, "Still open - worth " + std::to_string(map.score)};
   if (map.justFinished) {
@@ -655,7 +680,7 @@ Verdict verdictOf(const MapStatus& map) {
   if (map.open == 0) {
     return {"FINISHED", kDone, map.finishedBy.empty() ? "Already finished" : "Finished by " + map.finishedBy};
   }
-  return {"NEW", kMuted, "Not in the catalogue yet"};
+  return {"NEW", g_muted, "Not in the catalogue yet"};
 }
 
 /**
@@ -665,7 +690,7 @@ Verdict verdictOf(const MapStatus& map) {
 void mapCard(const MapStatus& map, const std::string& name, float width) {
   const float fs = ImGui::GetFontSize();
   const float h = std::floor(width * 9.0f / 16.0f);
-  const float rounding = 8.0f * g_scale;
+  const float rounding = rounded(8.0f);
   const ImVec2 p = ImGui::GetCursorScreenPos();
   const ImVec2 q(p.x + width, p.y + h);
   ImGui::Dummy(ImVec2(width, h));
@@ -674,7 +699,7 @@ void mapCard(const MapStatus& map, const std::string& name, float width) {
   picture(draw, map.imageUrl, p, q, rounding);
   // The fade, in two parts so its bottom keeps the picture's round corners: a
   // gradient down to a rounded strip of the same darkness.
-  const float strip = rounding + 2.0f;
+  const float strip = 8.0f * g_scale + 2.0f;
   const float fadeTop = p.y + h * 0.45f;
   draw->AddRectFilledMultiColor(ImVec2(p.x, fadeTop), ImVec2(q.x, q.y - strip), IM_COL32(0, 0, 0, 0),
                                 IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 200), IM_COL32(0, 0, 0, 200));
@@ -713,7 +738,7 @@ int tileGrid(const State& state, const BoardView& board, float width, bool click
   const float gap = (width >= 300.0f * g_scale ? 5.0f : 3.0f) * g_scale;
   const float cell = std::floor((width - gap * (size - 1)) / static_cast<float>(size));
   if (cell < 8.0f) return -1;
-  const float rounding = std::min(6.0f * g_scale, cell * 0.12f);
+  const float rounding = std::min(rounded(6.0f), cell * 0.12f);
   // Past this a tile is big enough for its map to be worth more than its
   // number; below it the screenshot would be a smudge.
   const bool images = cell >= 34.0f * g_scale;
@@ -780,7 +805,7 @@ int tileGrid(const State& state, const BoardView& board, float width, bool click
       draw->AddRect(ImVec2(p.x - 2, p.y - 2), ImVec2(q.x + 2, q.y + 2), IM_COL32(255, 255, 255, 240), rounding + 2.0f,
                     0, 2.5f);
     }
-    if (selected == tile.idx) draw->AddRect(p, q, col(kAccentHi), rounding, 0, 3.0f);
+    if (selected == tile.idx) draw->AddRect(p, q, col(g_accentHi), rounding, 0, 3.0f);
     if (hovered) {
       draw->AddRectFilled(p, q, IM_COL32(255, 255, 255, 26), rounding);
       ImGui::BeginTooltip();
@@ -797,13 +822,13 @@ int tileGrid(const State& state, const BoardView& board, float width, bool click
         const char* who = tile.mine ? "you" : tile.ourTeam ? "your team" : tile.holderName.c_str();
         ImGui::TextColored(colour, "%s - %s", who, timeString(tile.holderTime).c_str());
         if (tile.ourTeam && !tile.mine && !tile.holderName.empty()) {
-          ImGui::TextColored(kMuted, "(%s)", tile.holderName.c_str());
+          ImGui::TextColored(g_muted, "(%s)", tile.holderName.c_str());
         }
       } else {
-        ImGui::TextColored(kMuted, "unclaimed");
+        ImGui::TextColored(g_muted, "unclaimed");
       }
       if (here) ImGui::TextColored(kOpen, "Current map");
-      if (clickable) ImGui::TextColored(kMuted, "Click for details");
+      if (clickable) ImGui::TextColored(g_muted, "Click for details");
       ImGui::EndTooltip();
     }
   }
@@ -853,7 +878,7 @@ void drawStanding(const BoardView& board, int maxRows) {
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float h = ImGui::GetTextLineHeight();
     ImGui::Dummy(ImVec2(dot * 2.0f + 4.0f, h));
-    draw->AddCircleFilled(ImVec2(p.x + dot, p.y + h * 0.5f), dot, col(fromU32(colour, kMuted)));
+    draw->AddCircleFilled(ImVec2(p.x + dot, p.y + h * 0.5f), dot, col(fromU32(colour, g_muted)));
     ImGui::SameLine();
   };
 
@@ -862,15 +887,15 @@ void drawStanding(const BoardView& board, int maxRows) {
       // An empty side is real - somebody can still join it - but not worth a row.
       if (team.players == 0 && team.tiles == 0) continue;
       swatch(team.color);
-      ImGui::TextColored(fromU32(team.color, kMuted), "%s%s", team.name.c_str(), team.mine ? " (you)" : "");
+      ImGui::TextColored(fromU32(team.color, g_muted), "%s%s", team.name.c_str(), team.mine ? " (you)" : "");
       ImGui::SameLine();
-      ImGui::TextColored(kMuted, "%d pt%s - %d tile%s%s", team.points, team.points == 1 ? "" : "s", team.tiles,
+      ImGui::TextColored(g_muted, "%d pt%s - %d tile%s%s", team.points, team.points == 1 ? "" : "s", team.tiles,
                          team.tiles == 1 ? "" : "s", team.lines > 0 ? (team.lines == 1 ? " + a line" : " + lines") : "");
     }
     return;
   }
   if (board.ladder.empty()) {
-    ImGui::TextColored(kMuted, "No tiles claimed yet");
+    ImGui::TextColored(g_muted, "No tiles claimed yet");
     return;
   }
   int place = 0;
@@ -881,7 +906,7 @@ void drawStanding(const BoardView& board, int maxRows) {
     ImGui::TextColored(row.mine ? kMine : ImGui::GetStyle().Colors[ImGuiCol_Text], "%d. %s", place,
                        row.name.empty() ? "somebody" : row.name.c_str());
     ImGui::SameLine();
-    ImGui::TextColored(kMuted, "%d tile%s%s", row.tiles, row.tiles == 1 ? "" : "s",
+    ImGui::TextColored(g_muted, "%d tile%s%s", row.tiles, row.tiles == 1 ? "" : "s",
                        row.lines > 0 ? (row.lines == 1 ? " + a line" : " + lines") : "");
   }
 }
@@ -910,7 +935,7 @@ void drawTileActions(const BoardView& board, const Tile& tile, const char* id) {
 }
 
 // One tile in full: big picture, name, who holds it, and its buttons.
-void drawTileDetail(const State& state, const BoardView& board, const Tile& tile, const char* id, bool canClick) {
+void drawTileDetail(const BoardView& board, const Tile& tile, const char* id, bool canClick) {
   const float width = ImGui::GetContentRegionAvail().x;
   const ImVec2 p = ImGui::GetCursorScreenPos();
   const float h = std::floor(width * 9.0f / 16.0f);
@@ -920,7 +945,7 @@ void drawTileDetail(const State& state, const BoardView& board, const Tile& tile
   ImGui::PushFont(g_fontTitle);
   ImGui::TextWrapped("%s", tile.name.empty() ? "(unnamed map)" : tile.name.c_str());
   ImGui::PopFont();
-  ImGui::TextColored(kMuted, "Tile %d - %s #%d", tile.idx + 1, tile.exchange.c_str(), tile.trackId);
+  ImGui::TextColored(g_muted, "Tile %d - %s #%d", tile.idx + 1, tile.exchange.c_str(), tile.trackId);
   if (tile.held) {
     // A tile your own side holds is not a target: taking it moves it to you
     // and wins the team nothing, which is worth saying before somebody spends
@@ -928,9 +953,9 @@ void drawTileDetail(const State& state, const BoardView& board, const Tile& tile
     const ImVec4 tone = tile.mine || tile.ourTeam ? kMine : fromU32(tile.holderColor, kTaken);
     ImGui::TextColored(tone, "%s holds it at %s", tile.mine ? "You" : tile.ourTeam ? "Your team" : tile.holderName.c_str(),
                        timeString(tile.holderTime).c_str());
-    if (tile.ourTeam && !tile.mine) ImGui::TextColored(kMuted, "Held by your team");
+    if (tile.ourTeam && !tile.mine) ImGui::TextColored(g_muted, "Held by your team");
   } else {
-    ImGui::TextColored(kMuted, "Unclaimed");
+    ImGui::TextColored(g_muted, "Unclaimed");
   }
   if (canClick) {
     ImGui::Spacing();
@@ -951,21 +976,21 @@ void drawHit(const State& state, const BoardHit& hit, const char* id, bool canCl
   if (hit.held) {
     // On a team board the side is the thing worth naming: "Red holds it" is
     // what decides whether the next twenty minutes are worth spending.
-    const ImVec4 colour = fromU32(hit.holderColor, kMuted);
+    const ImVec4 colour = fromU32(hit.holderColor, g_muted);
     if (hit.teams > 0 && !hit.holderTeamName.empty()) {
       ImGui::TextColored(colour, "%s holds it at %s%s", hit.holderTeamName.c_str(), timeString(hit.holderTime).c_str(),
                          hit.holderTeam == hit.myTeam ? " (your side)" : "");
-      if (!hit.mine && !hit.holderName.empty()) ImGui::TextColored(kMuted, "driven by %s", hit.holderName.c_str());
+      if (!hit.mine && !hit.holderName.empty()) ImGui::TextColored(g_muted, "driven by %s", hit.holderName.c_str());
     } else {
       ImGui::TextColored(colour, "%s holds it at %s", hit.mine ? "you" : hit.holderName.c_str(),
                          timeString(hit.holderTime).c_str());
     }
   } else {
-    ImGui::TextColored(kMuted, "nobody holds it yet");
+    ImGui::TextColored(g_muted, "nobody holds it yet");
   }
 
   const bool finished = state.raceState == 2 && state.raceTimeMs > 0;
-  if (finished) ImGui::TextColored(kMuted, "Upload the replay to TMX, then verify.");
+  if (finished) ImGui::TextColored(g_muted, "Upload the replay to TMX, then verify.");
   if (canClick && button("Verify replay", Tone::Good)) pushCommand(Command::Kind::Check, hit.boardId, hit.idx);
 
   ImGui::PopID();
@@ -985,13 +1010,13 @@ void drawRun(const State& state, const char* id, bool canClick) {
   // at a checkpoint is how this feature lost its credibility the first time.
   const float top = ImGui::GetCursorPosY();
   ImGui::PushFont(g_fontBig);
-  ImGui::TextColored(state.finishProved ? kOpen : kMuted, "%s", timeString(state.raceTimeMs).c_str());
+  ImGui::TextColored(state.finishProved ? kOpen : g_muted, "%s", timeString(state.raceTimeMs).c_str());
   const float bigLine = ImGui::GetTextLineHeight();
   ImGui::PopFont();
   ImGui::SameLine();
   // On the big number's baseline, not its top.
   ImGui::SetCursorPosY(top + bigLine - ImGui::GetTextLineHeight() - bigLine * 0.08f);
-  ImGui::TextColored(kMuted, "%s", state.finishProved ? "finished" : "clock stopped - not confirmed as a finish");
+  ImGui::TextColored(g_muted, "%s", state.finishProved ? "finished" : "clock stopped - not confirmed as a finish");
   if (!state.map.uploadUrl.empty()) {
     if (canClick && button("Upload the replay to TMX", Tone::Primary)) {
       pushCommand(Command::Kind::OpenUrl, state.map.uploadUrl);
@@ -1008,7 +1033,7 @@ void drawPairing(const char* id, bool canClick) {
   if (!bridge::status().pairing) return;
   ImGui::PushID(id);
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(kMine.x, kMine.y, kMine.z, 0.14f));
-  ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f * g_scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, rounded(8.0f));
   ImGui::BeginChild("pairing", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
   ImGui::TextColored(kMine, "Pairing request");
@@ -1020,7 +1045,7 @@ void drawPairing(const char* id, bool canClick) {
     ImGui::SameLine(0.0f, 24.0f * g_scale);
     if (button("Deny")) bridge::refusePairing();
   } else {
-    ImGui::TextColored(kMuted, "Press %s to respond", keyName(config().toggleKey).c_str());
+    ImGui::TextColored(g_muted, "Press %s to respond", keyName(config().toggleKey).c_str());
   }
   ImGui::EndChild();
   ImGui::PopStyleVar();
@@ -1041,8 +1066,8 @@ void drawToast(const std::string& text, double until) {
   const float h = size.y + 10.0f * g_scale;
   ImDrawList* draw = ImGui::GetWindowDrawList();
   draw->AddRectFilled(p, ImVec2(p.x + width, p.y + h), col(ImVec4(0.18f, 0.19f, 0.24f, 1.0f), 0.95f * alpha),
-                      6.0f * g_scale);
-  draw->AddRectFilled(p, ImVec2(p.x + 3.0f * g_scale, p.y + h), col(kAccent, alpha), 2.0f);
+                      rounded(6.0f));
+  draw->AddRectFilled(p, ImVec2(p.x + 3.0f * g_scale, p.y + h), col(g_accent, alpha), 2.0f);
   draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + 10.0f * g_scale, p.y + 5.0f * g_scale),
                 col(ImVec4(1, 1, 1, 1), alpha), text.c_str(), nullptr, width - 16.0f * g_scale);
   ImGui::Dummy(ImVec2(width, h));
@@ -1167,7 +1192,7 @@ void drawPanelHeader(const State& state, const char* title, const ImVec4& colour
   const float titleW = g_fontTitle->CalcTextSizeA(h, FLT_MAX, 0.0f, title).x;
   if (!subtitle.empty()) {
     const ImVec4 clip(p.x, p.y, ImGui::GetWindowPos().x + dotX - fs * 0.4f, p.y + h);
-    draw->AddText(ImGui::GetFont(), fs * 0.9f, ImVec2(p.x + titleW + fs * 0.4f, p.y + h - fs * 0.95f), col(kMuted),
+    draw->AddText(ImGui::GetFont(), fs * 0.9f, ImVec2(p.x + titleW + fs * 0.4f, p.y + h - fs * 0.95f), col(g_muted),
                   subtitle.c_str(), nullptr, 0.0f, &clip);
   }
   ImGui::Dummy(ImVec2(titleW, h));
@@ -1175,7 +1200,7 @@ void drawPanelHeader(const State& state, const char* title, const ImVec4& colour
   ImGui::SameLine(dotX);
   const ImVec2 dot = ImGui::GetCursorScreenPos();
   ImGui::Dummy(ImVec2(fs, h));
-  const ImVec4 status = state.linked ? kOpen : state.linking ? kMine : kMuted;
+  const ImVec4 status = state.linked ? kOpen : state.linking ? kMine : g_muted;
   draw->AddCircleFilled(ImVec2(dot.x + fs * 0.5f, dot.y + h * 0.55f), fs * 0.26f, col(status));
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("%s", state.linked ? "Connected" : state.linking ? "Waiting for the code" : "Not connected");
@@ -1191,10 +1216,10 @@ void drawPanelHeader(const State& state, const char* title, const ImVec4& colour
     }
     const bool hovered = ImGui::IsItemHovered();
     if (hovered) {
-      draw->AddRectFilled(at, ImVec2(at.x + button, at.y + h), IM_COL32(255, 255, 255, 25), 4.0f * g_scale);
+      draw->AddRectFilled(at, ImVec2(at.x + button, at.y + h), IM_COL32(255, 255, 255, 25), rounded(4.0f));
       ImGui::SetTooltip("%s", *minimized ? "Expand" : "Minimize");
     }
-    const ImU32 ink = hovered ? IM_COL32_WHITE : col(kMuted);
+    const ImU32 ink = hovered ? IM_COL32_WHITE : col(g_muted);
     const float m = button * 0.28f;
     if (*minimized) {
       // A chevron pointing down: there is more below.
@@ -1215,11 +1240,11 @@ void drawPanelHeader(const State& state, const char* title, const ImVec4& colour
     }
     const bool hovered = ImGui::IsItemHovered();
     if (hovered) {
-      draw->AddRectFilled(at, ImVec2(at.x + button, at.y + h), col(ImVec4(0.85f, 0.16f, 0.16f, 0.85f)), 4.0f * g_scale);
+      draw->AddRectFilled(at, ImVec2(at.x + button, at.y + h), col(ImVec4(0.85f, 0.16f, 0.16f, 0.85f)), rounded(4.0f));
       ImGui::SetTooltip("Hide this panel (%s > Settings to show it again)", keyName(config().toggleKey).c_str());
     }
     const float m = button * 0.3f;
-    const ImU32 cross = hovered ? IM_COL32_WHITE : col(kMuted);
+    const ImU32 cross = hovered ? IM_COL32_WHITE : col(g_muted);
     draw->AddLine(ImVec2(at.x + m, at.y + m), ImVec2(at.x + button - m, at.y + h - m), cross, 2.0f * g_scale);
     draw->AddLine(ImVec2(at.x + button - m, at.y + m), ImVec2(at.x + m, at.y + h - m), cross, 2.0f * g_scale);
   }
@@ -1234,17 +1259,17 @@ void drawPanelMap(const State& state, bool canClick) {
     // the menus there is no map to check the addresses against, so calling that
     // "not recognised" accuses the build of something it has not done yet.
     if (!state.sawMap) {
-      ImGui::TextColored(kMuted, "Waiting for a map");
+      ImGui::TextColored(g_muted, "Waiting for a map");
       muted("Load a map to check game compatibility.");
     } else {
       ImGui::TextColored(kWarn, "Unsupported game build");
-      ImGui::TextColored(kMuted, "build %s", state.buildKey.c_str());
+      ImGui::TextColored(g_muted, "build %s", state.buildKey.c_str());
       muted("Nothing is read or sent. Report the build ID to get it supported.");
     }
     return;
   }
   if (!state.inRace) {
-    ImGui::TextColored(kMuted, "In menus");
+    ImGui::TextColored(g_muted, "In menus");
     return;
   }
 
@@ -1258,11 +1283,11 @@ void drawPanelMap(const State& state, bool canClick) {
     ImGui::TextWrapped("%s", name.empty() ? "(unnamed map)" : name.c_str());
     ImGui::PopFont();
     if (!map.onExchange) {
-      ImGui::TextColored(kMuted, "Not on TMX");
+      ImGui::TextColored(g_muted, "Not on TMX");
       return;
     }
     ImGui::TextColored(verdictOf(map).colour, "%s", verdictOf(map).line.c_str());
-    ImGui::TextColored(kMuted, "%s #%d", map.exchange.c_str(), map.trackId);
+    ImGui::TextColored(g_muted, "%s #%d", map.exchange.c_str(), map.trackId);
   }
   if (!map.onExchange) return;
 
@@ -1271,9 +1296,9 @@ void drawPanelMap(const State& state, bool canClick) {
   } else if (!map.refused.empty() && map.open != 0) {
     // Not when the map is already finished: the line above has just said so.
     // The text comes from the site.
-    ImGui::TextColored(kMuted, "%s", map.refused.c_str());
+    ImGui::TextColored(g_muted, "%s", map.refused.c_str());
   } else if (!config().shareWhatIAmPlaying) {
-    ImGui::TextColored(kMuted, "Sharing is off");
+    ImGui::TextColored(g_muted, "Sharing is off");
   }
   // Somebody else has this map marked. Not a warning - two people on one map is
   // allowed and always was - but it is the thing you would want to know before
@@ -1290,7 +1315,7 @@ void drawPanelMap(const State& state, bool canClick) {
   // What happened to the replay after a finish, when the uploader is on.
   if (config().bridge) {
     const bridge::Status uploader = bridge::status();
-    if (!uploader.lastResult.empty()) ImGui::TextColored(kMuted, "Replay: %s", uploader.lastResult.c_str());
+    if (!uploader.lastResult.empty()) ImGui::TextColored(g_muted, "Replay: %s", uploader.lastResult.c_str());
   }
 }
 
@@ -1344,7 +1369,7 @@ void drawPanelBoard(const State& state, bool canClick) {
 
   if (const Tile* tile = tileAt(board, g_panelTile)) {
     ImGui::Separator();
-    drawTileDetail(state, board, *tile, "panel-tile", canClick && !closed);
+    drawTileDetail(board, *tile, "panel-tile", canClick && !closed);
   }
   if (closed) ImGui::PopStyleVar();
 }
@@ -1448,14 +1473,14 @@ void drawPanel(const State& state) {
     // one would be, so it starts beside it rather than on top of nothing.
   } else if (ImGui::Begin("100% TMX###tmx-panel", nullptr, panelFlags(canClick))) {
     ImGui::SetWindowFontScale(scale);
-    drawPanelHeader(state, "100% TMX", kAccentHi, std::string(), canClick, true, &c.overlay, &c.overlayMin);
+    drawPanelHeader(state, "100% TMX", g_accentHi, std::string(), canClick, true, &c.overlay, &c.overlayMin);
     drawPairing("panel-pairing", canClick);
 
     // A newer release, said where it is seen - until "Later", after which only
     // the menu still mentions that version.
     const UpdateInfo& update = state.update;
     if (update.status == UpdateInfo::Status::Available && update.version != c.skippedUpdate && !c.overlayMin) {
-      ImGui::TextColored(kAccentHi, "Update %s available", update.version.c_str());
+      ImGui::TextColored(g_accentHi, "Update %s available", update.version.c_str());
       if (canClick) {
         if (button("Download", Tone::Primary)) pushCommand(Command::Kind::OpenUrl, update.url);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Opens the release page. In fullscreen the game may minimise.");
@@ -1473,13 +1498,13 @@ void drawPanel(const State& state) {
     if (state.linking) {
       // The code goes where the eyes are. The menu has it too, but somebody
       // who pressed Connect is looking at the panel.
-      ImGui::TextColored(kMuted, "Enter this code at %s", state.verifyUrl.c_str());
+      ImGui::TextColored(g_muted, "Enter this code at %s", state.verifyUrl.c_str());
       ImGui::PushFont(g_fontBig);
       ImGui::TextColored(kMine, "%s", state.userCode.c_str());
       ImGui::PopFont();
       ImGui::Separator();
     } else if (!state.linked && !c.overlayMin) {
-      ImGui::TextColored(kMuted, "Not connected");
+      ImGui::TextColored(g_muted, "Not connected");
       if (canClick && button("Connect", Tone::Primary)) {
         shared().write([](State& s) { s.linkError.clear(); });
         pushCommand(Command::Kind::Connect);
@@ -1548,7 +1573,7 @@ void drawTopTen(const State& state) {
     if (ms > record) {
       char gap[24];
       sprintf_s(gap, sizeof(gap), "+%.2f", (ms - record) / 1000.0);
-      draw->AddText(ImVec2(right - timeW - 8.0f * g_scale - ImGui::CalcTextSize(gap).x, y), col(kMuted), gap);
+      draw->AddText(ImVec2(right - timeW - 8.0f * g_scale - ImGui::CalcTextSize(gap).x, y), col(g_muted), gap);
     }
     ImGui::Dummy(ImVec2(width, row));
   };
@@ -1560,13 +1585,13 @@ void drawTopTen(const State& state) {
     }
     char rank[8];
     sprintf_s(rank, sizeof(rank), "%d", r.position);
-    const ImVec4 rankColour = r.position <= 3 ? kMedal[r.position - 1] : kMuted;
+    const ImVec4 rankColour = r.position <= 3 ? kMedal[r.position - 1] : g_muted;
     line(rank, rankColour, r.name, r.timeMs, r.position <= 3 ? ImVec4(1, 1, 1, 0.95f) : ImVec4(1, 1, 1, 0.80f), false);
     if (ImGui::IsItemHovered() && !r.at.empty()) ImGui::SetTooltip("Driven %s", r.at.c_str());
   }
   if (mine && !placed) {
     ImGui::Spacing();
-    ImGui::TextColored(kMuted, "Your run %s - outside the top %d", timeString(mine).c_str(),
+    ImGui::TextColored(g_muted, "Your run %s - outside the top %d", timeString(mine).c_str(),
                        static_cast<int>(top.rows.size()));
   }
 }
@@ -1589,8 +1614,8 @@ void drawPlayingPage(const State& state) {
       const Verdict verdict = verdictOf(map);
       ImGui::TextColored(verdict.colour, "%s", verdict.line.c_str());
       if (map.claimed) ImGui::TextColored(kMine, "Marked as yours on the site");
-      else if (!map.refused.empty() && map.open != 0) ImGui::TextColored(kMuted, "%s", map.refused.c_str());
-      else if (!config().shareWhatIAmPlaying) ImGui::TextColored(kMuted, "Sharing is off");
+      else if (!map.refused.empty() && map.open != 0) ImGui::TextColored(g_muted, "%s", map.refused.c_str());
+      else if (!config().shareWhatIAmPlaying) ImGui::TextColored(g_muted, "Sharing is off");
       for (const AlsoHere& other : state.alsoHere) {
         ImGui::TextColored(kWarn, "also here: %s", other.name.empty() ? "another player" : other.name.c_str());
       }
@@ -1606,7 +1631,7 @@ void drawPlayingPage(const State& state) {
       ImGui::PushFont(g_fontTitle);
       ImGui::TextWrapped("%s", name.empty() ? "(unnamed map)" : name.c_str());
       ImGui::PopFont();
-      ImGui::TextColored(kMuted, "Not on TMX");
+      ImGui::TextColored(g_muted, "Not on TMX");
     }
   }
   columns.next();
@@ -1615,9 +1640,9 @@ void drawPlayingPage(const State& state) {
     if (state.raceState == 2 && state.raceTimeMs > 0) {
       drawRun(state, "menu-run", true);
     } else if (state.raceState == 1) {
-      ImGui::TextColored(kMuted, "Driving - %s", timeString(state.raceTimeMs).c_str());
+      ImGui::TextColored(g_muted, "Driving - %s", timeString(state.raceTimeMs).c_str());
     } else if (state.raceState == 0) {
-      ImGui::TextColored(kMuted, "On the start line");
+      ImGui::TextColored(g_muted, "On the start line");
     } else {
       ImGui::TextColored(kWarn, "Race state unavailable (%s)", raceStepName(state.raceStep));
       muted("See Status for details.");
@@ -1683,7 +1708,7 @@ void drawBingoPage(const State& state) {
   {
     Panel panel("Tile");
     if (const Tile* tile = tileAt(board, g_menuTile)) {
-      drawTileDetail(state, board, *tile, "menu-tile", !board.closed());
+      drawTileDetail(board, *tile, "menu-tile", !board.closed());
     } else {
       muted("Select a tile.");
     }
@@ -1783,7 +1808,7 @@ void drawConnectionPage(const State& state) {
       } else if (bridgeState.paired) {
         ImGui::TextColored(kOpen, "Listening on 127.0.0.1:%d - extension connected", bridgeState.port);
       } else {
-        ImGui::TextColored(kMuted, "Listening on 127.0.0.1:%d - waiting for the extension", bridgeState.port);
+        ImGui::TextColored(g_muted, "Listening on 127.0.0.1:%d - waiting for the extension", bridgeState.port);
       }
       // The key itself is not printed: it is a secret from the other programs
       // on this machine, and a streamed screen is one of them.
@@ -1795,8 +1820,8 @@ void drawConnectionPage(const State& state) {
         ImGui::TextColored(kMine, "%d replay%s waiting for the browser", bridgeState.queued,
                            bridgeState.queued == 1 ? "" : "s");
       }
-      if (!bridgeState.lastResult.empty()) ImGui::TextColored(kMuted, "Last: %s", bridgeState.lastResult.c_str());
-      ImGui::TextColored(kMuted, "Requires replay autosave in TrackMania's settings.");
+      if (!bridgeState.lastResult.empty()) ImGui::TextColored(g_muted, "Last: %s", bridgeState.lastResult.c_str());
+      ImGui::TextColored(g_muted, "Requires replay autosave in TrackMania's settings.");
 
       // Two games, two folder names - Nations writes to Documents\TrackMania,
       // United to Documents\TmForever - and both are searched. This is for the
@@ -1807,7 +1832,7 @@ void drawConnectionPage(const State& state) {
         s_replayDirLoaded = true;
         strncpy_s(s_replayDir, sizeof(s_replayDir), config().copy(config().replayDir).c_str(), _TRUNCATE);
       }
-      ImGui::TextColored(kMuted, "Replay folder (blank = auto-detect)");
+      ImGui::TextColored(g_muted, "Replay folder (blank = auto-detect)");
       ImGui::SetNextItemWidth(-1);
       ImGui::InputTextWithHint("##replaydir", "Documents\\TrackMania\\Tracks\\Replays\\Autosaves", s_replayDir,
                                sizeof(s_replayDir));
@@ -1824,6 +1849,18 @@ void drawConnectionPage(const State& state) {
 void drawSettingsPage(const State& state) {
   pageTitle("Settings", "Changes are saved immediately.");
   Columns columns(270.0f);
+  {
+    Panel panel("Theme");
+    static const char* const kThemeHints[] = {"Square and slanted", "Grey cards, like the TMX websites", "The first look of this mod"};
+    for (int i = 0; i < 3; i++) {
+      if (i) sameLineIfRoom(horizon::ui::themeName(i));
+      if (chip(horizon::ui::themeName(i), config().theme == i) && config().theme != i) {
+        config().theme = i;  // drawn from the next frame on
+        config().save();
+      }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kThemeHints[i]);
+    }
+  }
   {
     Panel panel("Panel");
     bool bingoOn = config().bingoPanel;
@@ -1842,7 +1879,7 @@ void drawSettingsPage(const State& state) {
       config().save();
     }
 
-    ImGui::TextColored(kMuted, "Mouse input");
+    ImGui::TextColored(g_muted, "Mouse input");
     static const char* const kInputs[] = {"When not driving", "Menu open only", "Always"};
     static const char* const kInputHints[] = {
         "Clickable except while driving.",
@@ -1858,7 +1895,7 @@ void drawSettingsPage(const State& state) {
       ImGui::PopID();
     }
 
-    ImGui::TextColored(kMuted, "Default side");
+    ImGui::TextColored(g_muted, "Default side");
     ImGui::SameLine();
     if (chip("Left", config().overlayCorner == 0) && config().overlayCorner != 0) {
       config().overlayCorner = 0;
@@ -1925,7 +1962,7 @@ void drawStatusPage(const State& state) {
       auto row = [](const char* label, const std::string& value) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        ImGui::TextColored(kMuted, "%s", label);
+        ImGui::TextColored(g_muted, "%s", label);
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(value.empty() ? "-" : value.c_str());
       };
@@ -1939,13 +1976,13 @@ void drawStatusPage(const State& state) {
     // A build whose UID reads but whose race state does not is a build where
     // the walk to the local player takes a wrong turn, and this says which.
     if (state.raceState >= 0) {
-      ImGui::TextColored(kMuted, "Race state %d, time %d ms", state.raceState, state.raceTimeMs);
+      ImGui::TextColored(g_muted, "Race state %d, time %d ms", state.raceState, state.raceTimeMs);
       if (!state.finishProbe.empty()) muted("Player info: %s", state.finishProbe.c_str());
     } else if (state.inRace) {
       ImGui::TextColored(kWarn, "Race state unreadable - stops at %s", raceStepName(state.raceStep));
       muted("The map reads fine, so the build is close. Offsets can be overridden under [offsets] in config.ini.");
     } else {
-      ImGui::TextColored(kMuted, "Race state: no map loaded");
+      ImGui::TextColored(g_muted, "Race state: no map loaded");
     }
   }
   {
@@ -1965,9 +2002,9 @@ void drawStatusPage(const State& state) {
       if (calib.reading >= 0) {
         ImGui::TextColored(kOpen, "Reading %s right now", timeString(calib.reading).c_str());
       } else {
-        ImGui::TextColored(kMuted, "Known, but nothing to read outside a race");
+        ImGui::TextColored(g_muted, "Known, but nothing to read outside a race");
       }
-      ImGui::TextColored(kMuted, "app -> %s", calib.chain.c_str());
+      ImGui::TextColored(g_muted, "app -> %s", calib.chain.c_str());
       if (button("Recalibrate")) ImGui::OpenPopup("Recalibrate the race clock?");
       if (confirm("Recalibrate the race clock?",
                   "Discard the current calibration? It is relearned from your next laps; until then times are not "
@@ -1980,7 +2017,7 @@ void drawStatusPage(const State& state) {
                          calib.sawReset ? ", one has restarted" : "");
       muted("Drive a lap, then restart once to calibrate.");
     } else {
-      ImGui::TextColored(kMuted, "Not calibrated - load a map");
+      ImGui::TextColored(g_muted, "Not calibrated - load a map");
     }
 
     // Only when the automatic route has had a chance and failed. It is a
@@ -2006,7 +2043,7 @@ void drawStatusPage(const State& state) {
           s_time[0] = '\0';
         }
         if (calib.candidates > 0) {
-          ImGui::TextColored(kMuted, "%u addresses still match - one more lap settles it",
+          ImGui::TextColored(g_muted, "%u addresses still match - one more lap settles it",
                              static_cast<unsigned>(calib.candidates));
         }
         ImGui::SetNextItemWidth(160.0f * g_scale);
@@ -2016,7 +2053,7 @@ void drawStatusPage(const State& state) {
           pushCommand(Command::Kind::CalibrateAddress, s_address);
           s_address[0] = '\0';
         }
-        ImGui::TextColored(kMuted, "Or a live-time address (Cheat Engine)");
+        ImGui::TextColored(g_muted, "Or a live-time address (Cheat Engine)");
         ImGui::TreePop();
       }
     }
@@ -2066,7 +2103,7 @@ void drawAboutPage(const State& state) {
       case UpdateInfo::Status::UpToDate: ImGui::TextColored(kOpen, "Up to date (%s)", TMX_VERSION_A); break;
       case UpdateInfo::Status::Available:
         ImGui::PushFont(g_fontTitle);
-        ImGui::TextColored(kAccentHi, "Version %s available", update.version.c_str());
+        ImGui::TextColored(g_accentHi, "Version %s available", update.version.c_str());
         ImGui::PopFont();
         if (!update.title.empty()) ImGui::TextWrapped("%s", update.title.c_str());
         muted("Installed: %s. Download the zip and run its installer.", TMX_VERSION_A);
@@ -2105,11 +2142,11 @@ void drawMenuHeader(const State& state) {
     ImGui::SameLine(0.0f, 8.0f * g_scale);
   }
   ImGui::PushFont(g_fontTitle);
-  ImGui::TextColored(kAccentHi, "100%% TMX");
+  ImGui::TextColored(g_accentHi, "100%% TMX");
   ImGui::PopFont();
   ImGui::SameLine();
   ImGui::AlignTextToFramePadding();
-  ImGui::TextColored(kMuted, "%s", TMX_VERSION_A);
+  ImGui::TextColored(g_muted, "%s", TMX_VERSION_A);
   ImGui::SameLine(0.0f, 16.0f * g_scale);
   const char* status = state.linked ? "Connected" : state.linking ? "Waiting for the code" : "Not connected";
   if (chip(status, true, state.linked ? ImVec4(0.20f, 0.55f, 0.30f, 1.0f) : state.linking ? ImVec4(0.75f, 0.55f, 0.10f, 1.0f) : ImVec4(0.35f, 0.36f, 0.42f, 1.0f))) {
@@ -2171,15 +2208,15 @@ void drawNavigation(const State& state) {
     const bool hovered = ImGui::IsItemHovered();
     if (hovered) ImGui::SetTooltip("%s", kHints[i]);
     if (active || hovered) {
-      draw->AddRectFilled(p, ImVec2(p.x + w, p.y + h), active ? col(kAccent, 0.18f) : IM_COL32(255, 255, 255, 14),
-                          6.0f * g_scale);
+      draw->AddRectFilled(p, ImVec2(p.x + w, p.y + h), active ? col(g_accent, 0.18f) : IM_COL32(255, 255, 255, 14),
+                          rounded(6.0f));
     }
     if (active) {
-      draw->AddRectFilled(ImVec2(p.x, p.y + h * 0.22f), ImVec2(p.x + 3.0f * g_scale, p.y + h * 0.78f), col(kAccent), 2.0f);
+      draw->AddRectFilled(ImVec2(p.x, p.y + h * 0.22f), ImVec2(p.x + 3.0f * g_scale, p.y + h * 0.78f), col(g_accent), 2.0f);
     }
     const float size = g_fontTitle->FontSize * 0.82f;
     draw->AddText(g_fontTitle, size, ImVec2(p.x + 14.0f * g_scale, p.y + (h - size) * 0.5f),
-                  active ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_Text, 0.7f), kPages[i]);
+                  active ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_Text, 0.7f), ck::caps(g_look, kPages[i]).c_str());
     // A dot where something wants attention.
     const bool attention = (i == kConnection && (!state.linked || state.askSharing)) ||
                            (i == kStatus && state.inRace && state.raceState < 0) ||
@@ -2187,15 +2224,15 @@ void drawNavigation(const State& state) {
                            (i == kAbout && state.update.status == UpdateInfo::Status::Available);
     if (attention) {
       draw->AddCircleFilled(ImVec2(p.x + w - 14.0f * g_scale, p.y + h * 0.5f), 4.0f * g_scale,
-                            col(i == kConnection ? kAccentHi : kWarn));
+                            col(i == kConnection ? g_accentHi : kWarn));
     }
   }
   // Keys at the bottom of the bar.
   const float lines = ImGui::GetTextLineHeightWithSpacing() * 2.0f;
   const float space = ImGui::GetContentRegionAvail().y - lines;
   if (space > 0.0f) ImGui::Dummy(ImVec2(0.0f, space));
-  ImGui::TextColored(kMuted, "%s  this menu", keyName(config().toggleKey).c_str());
-  ImGui::TextColored(kMuted, "Saved automatically");
+  ImGui::TextColored(g_muted, "%s  this menu", keyName(config().toggleKey).c_str());
+  ImGui::TextColored(g_muted, "Saved automatically");
 }
 
 void drawMenu(const State& state) {
@@ -2266,54 +2303,31 @@ HWND gameWindow(IDirect3DDevice9* device) {
   return window;
 }
 
-void setupStyle() {
+ImVec4 vec(const horizon::ui::Rgba& c) { return ImVec4(c.r, c.g, c.b, c.a); }
+HorizonColor hcolor(const horizon::ui::Rgba& c) { return HorizonColor{c.r, c.g, c.b, c.a}; }
+
+// A font of the DLL's own resources; the atlas does not take the memory over.
+ImFont* resourceFont(int id, float px, const ImWchar* ranges) {
+  HMODULE module = static_cast<HMODULE>(selfHandle());
+  HRSRC found = FindResourceW(module, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));  // RT_RCDATA
+  HGLOBAL loaded = found ? LoadResource(module, found) : nullptr;
+  void* bytes = loaded ? LockResource(loaded) : nullptr;
+  if (!bytes) return nullptr;
+  ImFontConfig cfg;
+  cfg.FontDataOwnedByAtlas = false;
+  return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(bytes, static_cast<int>(SizeofResource(module, found)), px, &cfg, ranges);
+}
+
+/**
+ * The fonts of the theme: Barlow in Stadium and Exchange, Segoe UI (every
+ * Windows has it) in Classic. Barlow knows Latin only, so Segoe fills in the
+ * rest: map and player names come with Greek and Cyrillic too, and a name
+ * drawn as question marks is a name nobody knows.
+ */
+void loadFonts() {
   ImGuiIO& io = ImGui::GetIO();
-  ImGui::StyleColorsDark();
-  ImGuiStyle& style = ImGui::GetStyle();
-  style.WindowRounding = 8.0f;
-  style.FrameRounding = 4.0f;
-  style.GrabRounding = 4.0f;
-  style.PopupRounding = 6.0f;
-  style.ScrollbarRounding = 6.0f;
-  style.ChildRounding = 8.0f;
-  style.WindowPadding = ImVec2(12.0f, 10.0f);
-  style.FramePadding = ImVec2(8.0f, 4.0f);
-  style.ItemSpacing = ImVec2(8.0f, 6.0f);
-  style.WindowBorderSize = 1.0f;
-  style.GrabMinSize = 9.0f;
-  ImVec4* colors = style.Colors;
-  colors[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.07f, 0.09f, 0.94f);
-  colors[ImGuiCol_Border] = ImVec4(1.0f, 1.0f, 1.0f, 0.08f);
-  colors[ImGuiCol_Separator] = ImVec4(1.0f, 1.0f, 1.0f, 0.10f);
-  colors[ImGuiCol_FrameBg] = ImVec4(0.14f, 0.15f, 0.19f, 0.90f);
-  colors[ImGuiCol_FrameBgHovered] = ImVec4(0.20f, 0.21f, 0.26f, 0.95f);
-  colors[ImGuiCol_FrameBgActive] = ImVec4(0.24f, 0.25f, 0.31f, 1.0f);
-  colors[ImGuiCol_PopupBg] = ImVec4(0.08f, 0.09f, 0.11f, 0.98f);
-  colors[ImGuiCol_Button] = ImVec4(0.20f, 0.21f, 0.26f, 1.0f);
-  colors[ImGuiCol_ButtonHovered] = ImVec4(0.27f, 0.28f, 0.34f, 1.0f);
-  colors[ImGuiCol_ButtonActive] = ImVec4(0.32f, 0.33f, 0.40f, 1.0f);
-  colors[ImGuiCol_Header] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.40f);
-  colors[ImGuiCol_HeaderHovered] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.60f);
-  colors[ImGuiCol_HeaderActive] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.80f);
-  colors[ImGuiCol_SliderGrab] = kAccentHi;
-  colors[ImGuiCol_SliderGrabActive] = ImVec4(1.0f, 0.45f, 0.45f, 1.0f);
-  colors[ImGuiCol_CheckMark] = kAccentHi;
-  colors[ImGuiCol_ChildBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-  // The corner a panel is resized by: quiet until the pointer is on it.
-  colors[ImGuiCol_ResizeGrip] = ImVec4(1.0f, 1.0f, 1.0f, 0.12f);
-  colors[ImGuiCol_ResizeGripHovered] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.70f);
-  colors[ImGuiCol_ResizeGripActive] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.95f);
-  colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.45f);
-
-  // Segoe UI (every Windows has it) reads much better than ImGui's pixel font,
-  // and sizes grow with the screen.
-  RECT client{};
-  GetClientRect(g_window, &client);
-  g_scale = std::clamp(static_cast<float>(client.bottom - client.top) / 1080.0f, 1.0f, 2.0f);
-  style.ScaleAllSizes(g_scale);
-
-  // Latin with its accents, Greek and Cyrillic: map and player names come in
-  // all of them, and a name drawn as question marks is a name nobody knows.
+  io.Fonts->Clear();
+  g_fontTitle = g_fontBig = nullptr;
   static ImVector<ImWchar> s_ranges;
   if (s_ranges.empty()) {
     ImFontGlyphRangesBuilder builder;
@@ -2323,22 +2337,161 @@ void setupStyle() {
     builder.AddRanges(kExtra);
     builder.BuildRanges(&s_ranges);
   }
-  char fonts[MAX_PATH] = {};
-  GetWindowsDirectoryA(fonts, MAX_PATH);
-  const std::string regular = std::string(fonts) + "\\Fonts\\segoeui.ttf";
-  const std::string semibold = std::string(fonts) + "\\Fonts\\seguisb.ttf";
-  if (GetFileAttributesA(regular.c_str()) != INVALID_FILE_ATTRIBUTES) {
-    const char* heavy = GetFileAttributesA(semibold.c_str()) != INVALID_FILE_ATTRIBUTES ? semibold.c_str() : regular.c_str();
-    io.Fonts->AddFontFromFileTTF(regular.c_str(), 17.0f * g_scale, nullptr, s_ranges.Data);
-    g_fontTitle = io.Fonts->AddFontFromFileTTF(heavy, 22.0f * g_scale, nullptr, s_ranges.Data);
-    g_fontBig = io.Fonts->AddFontFromFileTTF(heavy, 32.0f * g_scale, nullptr, s_ranges.Data);
+  char windows[MAX_PATH] = {};
+  GetWindowsDirectoryA(windows, MAX_PATH);
+  const std::string regular = std::string(windows) + "\\Fonts\\segoeui.ttf";
+  const std::string semibold = std::string(windows) + "\\Fonts\\seguisb.ttf";
+  const bool segoe = GetFileAttributesA(regular.c_str()) != INVALID_FILE_ATTRIBUTES;
+  const char* heavy = GetFileAttributesA(semibold.c_str()) != INVALID_FILE_ATTRIBUTES ? semibold.c_str() : regular.c_str();
+  const auto system = [&](const char* file, float px, bool merge) -> ImFont* {
+    if (!segoe) return nullptr;
+    ImFontConfig cfg;
+    cfg.MergeMode = merge;
+    return io.Fonts->AddFontFromFileTTF(file, px * g_scale, &cfg, s_ranges.Data);
+  };
+  const auto own = [&](int id, float px, const char* rest) -> ImFont* {
+    ImFont* font = resourceFont(id, px * g_scale, s_ranges.Data);
+    if (font) system(rest, px * 0.9f, true);
+    return font;
+  };
+  ImFont* body = nullptr;
+  ImFont* label = nullptr;
+  if (!classic()) {
+    body = own(TMX_RES_FONT_BODY, 17.0f, regular.c_str());
+    label = own(TMX_RES_FONT_LABEL, 17.0f, heavy);
+    g_fontTitle = own(TMX_RES_FONT_TITLE, 24.0f, heavy);
+    g_fontBig = own(TMX_RES_FONT_TITLE, 36.0f, heavy);
   }
-  if (!g_fontTitle || !g_fontBig) {
+  if (!body || !label || !g_fontTitle || !g_fontBig) {
     io.Fonts->Clear();
-    ImFont* fallback = io.Fonts->AddFontDefault();
-    g_fontTitle = fallback;
-    g_fontBig = fallback;
+    body = system(regular.c_str(), 17.0f, false);
+    label = body;
+    g_fontTitle = system(heavy, 22.0f, false);
+    g_fontBig = system(heavy, 32.0f, false);
   }
+  if (!body || !g_fontTitle || !g_fontBig) {
+    io.Fonts->Clear();
+    body = label = g_fontTitle = g_fontBig = io.Fonts->AddFontDefault();
+  }
+  g_look.fontBody = g_look.fontBold = g_look.fontSmall = g_look.fontMono = body;
+  g_look.fontLabel = label;
+  g_look.fontTitle = g_look.fontDisplay = g_fontTitle;
+}
+
+// Colours, shapes and fonts of the theme picked in the settings. Between frames only: the font texture is made again.
+void applyTheme() {
+  const bool first = g_theme < 0;
+  g_theme = horizon::ui::themeFromSetting(config().theme);
+  horizon::ui::Tokens t = horizon::ui::themeTokens(g_theme, game::variant() == "tmuf" ? HORIZON_GAME_TMUF : HORIZON_GAME_TMNF);
+  if (classic()) {
+    // not Horizon's orange: this mod's own first look
+    t.accent = t.accentDeep = horizon::ui::hexRgba(0xd92828);
+    t.accent2 = horizon::ui::hexRgba(0xff4545);
+    t.accentInk = horizon::ui::hexRgba(0xffffff);
+  }
+
+  // Sizes grow with the screen.
+  RECT client{};
+  GetClientRect(g_window, &client);
+  g_scale = std::clamp(static_cast<float>(client.bottom - client.top) / 1080.0f, 1.0f, 2.0f);
+
+  g_accent = vec(t.accent);
+  g_accentHi = vec(t.accent2);
+  g_accentInk = vec(t.accentInk);
+  g_muted = classic() ? ImVec4(0.62f, 0.64f, 0.70f, 1.0f) : vec(t.muted);
+  g_card = classic() ? ImVec4(0.12f, 0.13f, 0.165f, 0.92f) : vec(t.card);
+
+  g_look = ck::Look();
+  g_look.theme = static_cast<uint32_t>(g_theme);
+  g_look.legacy = classic();
+  g_look.upper = t.upperLabels;
+  g_look.scale = g_scale;
+  g_look.skew = t.skew;
+  g_look.radiusSm = t.radiusSm * g_scale;
+  g_look.radius = t.radius * g_scale;
+  g_look.radiusLg = t.radiusLg * g_scale;
+  g_look.radiusPill = t.radiusPill * g_scale;
+  g_look.radiusWidget = t.radiusWidget * g_scale;
+  g_look.accent = hcolor(t.accent);
+  g_look.accent2 = hcolor(t.accent2);
+  g_look.accent3 = hcolor(t.accent3);
+  g_look.accentDeep = hcolor(t.accentDeep);
+  g_look.accentInk = hcolor(t.accentInk);
+  g_look.accentGround = hcolor(t.accentGround);
+  g_look.ok = hcolor(t.ok);
+  g_look.warn = hcolor(t.warn);
+  g_look.bad = hcolor(t.bad);
+  g_look.bg = hcolor(t.bg);
+  g_look.bg2 = hcolor(t.bg2);
+  g_look.surface = hcolor(t.surface);
+  g_look.surface2 = hcolor(t.surface2);
+  g_look.surface3 = hcolor(t.surface3);
+  g_look.field = hcolor(t.field);
+  g_look.fieldBorder = hcolor(t.fieldBorder);
+  g_look.line = hcolor(t.line);
+  g_look.row = hcolor(t.row);
+  g_look.rowSelected = hcolor(t.rowSelected);
+  g_look.button = hcolor(t.button);
+  g_look.buttonHover = hcolor(t.buttonHover);
+  g_look.text = hcolor(t.text);
+  g_look.text2 = hcolor(t.text2);
+  g_look.muted = hcolor(t.muted);
+
+  ImGuiStyle& style = ImGui::GetStyle();
+  style = ImGuiStyle();
+  ImGui::StyleColorsDark();
+  style.WindowRounding = classic() ? 8.0f : t.radius;
+  style.FrameRounding = classic() ? 4.0f : t.radiusSm;
+  style.GrabRounding = classic() ? 4.0f : t.radiusSm;
+  style.PopupRounding = classic() ? 6.0f : t.radiusSm;
+  style.ScrollbarRounding = classic() ? 6.0f : t.radiusSm;
+  style.ChildRounding = classic() ? 8.0f : t.radius;
+  style.WindowPadding = ImVec2(12.0f, 10.0f);
+  style.FramePadding = ImVec2(8.0f, 4.0f);
+  style.ItemSpacing = ImVec2(8.0f, 6.0f);
+  style.WindowBorderSize = 1.0f;
+  style.GrabMinSize = 9.0f;
+  ImVec4* colors = style.Colors;
+  if (classic()) {
+    colors[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.07f, 0.09f, 0.94f);
+    colors[ImGuiCol_FrameBg] = ImVec4(0.14f, 0.15f, 0.19f, 0.90f);
+    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.20f, 0.21f, 0.26f, 0.95f);
+    colors[ImGuiCol_FrameBgActive] = ImVec4(0.24f, 0.25f, 0.31f, 1.0f);
+    colors[ImGuiCol_PopupBg] = ImVec4(0.08f, 0.09f, 0.11f, 0.98f);
+    colors[ImGuiCol_Button] = ImVec4(0.20f, 0.21f, 0.26f, 1.0f);
+    colors[ImGuiCol_ButtonHovered] = ImVec4(0.27f, 0.28f, 0.34f, 1.0f);
+    colors[ImGuiCol_ButtonActive] = ImVec4(0.32f, 0.33f, 0.40f, 1.0f);
+  } else {
+    colors[ImGuiCol_WindowBg] = vec(t.bg);
+    colors[ImGuiCol_Text] = vec(t.text);
+    colors[ImGuiCol_TextDisabled] = vec(t.muted);
+    colors[ImGuiCol_FrameBg] = vec(t.field);
+    colors[ImGuiCol_FrameBgHovered] = vec(horizon::ui::mixRgba(t.field, horizon::ui::Rgba{1, 1, 1, 0.20f}, 0.4f));
+    colors[ImGuiCol_FrameBgActive] = vec(horizon::ui::mixRgba(t.field, horizon::ui::Rgba{1, 1, 1, 0.25f}, 0.6f));
+    colors[ImGuiCol_PopupBg] = vec(t.bg2);
+    colors[ImGuiCol_Button] = vec(t.button);
+    colors[ImGuiCol_ButtonHovered] = vec(t.buttonHover);
+    colors[ImGuiCol_ButtonActive] = vec(t.buttonActive);
+  }
+  colors[ImGuiCol_Border] = ImVec4(1.0f, 1.0f, 1.0f, 0.08f);
+  colors[ImGuiCol_Separator] = ImVec4(1.0f, 1.0f, 1.0f, 0.10f);
+  const auto accent = [](float alpha) { return ImVec4(g_accent.x, g_accent.y, g_accent.z, alpha); };
+  colors[ImGuiCol_Header] = accent(0.40f);
+  colors[ImGuiCol_HeaderHovered] = accent(0.60f);
+  colors[ImGuiCol_HeaderActive] = accent(0.80f);
+  colors[ImGuiCol_SliderGrab] = g_accentHi;
+  colors[ImGuiCol_SliderGrabActive] = g_accentHi;
+  colors[ImGuiCol_CheckMark] = g_accentHi;
+  colors[ImGuiCol_ChildBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+  // The corner a panel is resized by: quiet until the pointer is on it.
+  colors[ImGuiCol_ResizeGrip] = ImVec4(1.0f, 1.0f, 1.0f, 0.12f);
+  colors[ImGuiCol_ResizeGripHovered] = accent(0.70f);
+  colors[ImGuiCol_ResizeGripActive] = accent(0.95f);
+  colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.45f);
+  style.ScaleAllSizes(g_scale);
+
+  if (!first) ImGui_ImplDX9_InvalidateDeviceObjects();  // the old font texture
+  loadFonts();
 }
 
 void setup(IDirect3DDevice9* device) {
@@ -2357,7 +2510,7 @@ void setup(IDirect3DDevice9* device) {
   ImGuiIO& io = ImGui::GetIO();
   io.IniFilename = nullptr;  // the mod keeps its own settings; ImGui keeps none
   io.LogFilename = nullptr;
-  setupStyle();
+  applyTheme();
 
   ImGui_ImplWin32_Init(g_window);
   ImGui_ImplDX9_Init(device);
@@ -2428,6 +2581,7 @@ void draw(IDirect3DDevice9* device) {
   if (!g_ready) return;
   g_device = device;
   textures::beginFrame(device);
+  if (horizon::ui::themeFromSetting(config().theme) != g_theme) applyTheme();
 
   // The key is read here rather than in the window procedure so it works even
   // when the game has swallowed it - but only while the game is the window in
