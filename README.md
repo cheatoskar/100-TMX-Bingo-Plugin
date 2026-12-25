@@ -350,3 +350,11 @@ No code from Twinkie or TMInterface is included.
 
 MIT licensed, see [LICENSE](LICENSE). If you add offsets for another TrackMania
 build, a pull request is very welcome.
+
+---
+
+## How my projects fit together
+
+[![How my TrackMania projects fit together: games, loaders, mods, OpenTMF and the launcher](https://raw.githubusercontent.com/cheatoskar/tm-horizon/main/docs/images/ecosystem.png)](https://github.com/cheatoskar/tm-horizon/blob/main/docs/ecosystem.md)
+
+What runs where, and what runs together: [overview](https://github.com/cheatoskar/tm-horizon/blob/main/docs/ecosystem.md).
