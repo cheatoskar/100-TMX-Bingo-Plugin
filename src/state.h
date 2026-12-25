@@ -176,29 +176,8 @@ struct BoardView {
   int teamSize = 0;       // 0 = no cap
   int myTeam = 0;
   std::string teamAssign; // "choose" | "random"; display only, joining is on the website
-  /**
-   * How a tile is taken here: "board", "any" or "trust".
-   *
-   * Only `trust` changes what this mod may do. There the site takes a time from
-   * us, because the board checks nothing against TMX at all and says so on its
-   * face - it is the same self-reporting the board already advertises, not a
-   * hole in a stricter rule. On the other two the button stays "I uploaded it"
-   * and the site goes and looks.
-   */
-  std::string verify;
   bool loaded = false;
 
-  /**
-   * Boards this overlay may put a time on.
-   *
-   * "trust" also takes one typed on the website; "game" takes one from here and
-   * nowhere else, so on that kind the overlay is the only way in and the site's
-   * own button is closed. Both are self-reported - the second is a house rule
-   * about where the number comes from, not a check that it is true.
-   */
-  bool selfReported() const { return verify == "trust" || verify == "game"; }
-  /** The website cannot take a tile here, so the overlay must always offer to. */
-  bool gameOnly() const { return verify == "game"; }
   /**
    * Past its end, by the same rule the site uses (`now > endsAt` in
    * verify.ts). The picker only lists running boards, but the one the panel
@@ -239,12 +218,6 @@ struct BoardHit {
   int holderTeam = 0;
   std::string holderTeamName;
   unsigned int holderColor = 0;
-  /**
-   * That board takes a self-reported time, so a finish here can go straight on
-   * it. Carried per hit because the player may be in several boards at once and
-   * only some of them work that way.
-   */
-  bool selfReported = false;
 };
 
 struct State {
@@ -307,7 +280,7 @@ struct State {
   std::vector<AlsoHere> alsoHere;
   std::vector<BoardSummary> boards;
   /**
-   * The board picked in the settings, as the worker last stored it.
+   * The running weekly board, as the worker last stored it.
    *
    * The panels read this rather than `config().board`: that string is assigned
    * on the worker thread, and copying it on the render thread at the same
@@ -328,7 +301,7 @@ struct State {
 // Commands travel the other way: the overlay pushes, the worker performs.
 struct Command {
   enum class Kind {
-    Connect, CancelLink, Disconnect, RefreshBoards, SelectBoard, Play, Check, ReportNow, ReleaseAll, OpenUrl,
+    Connect, CancelLink, Disconnect, RefreshBoards, Play, Check, ReportNow, ReleaseAll, OpenUrl,
     // Teaching this build where its race clock lives. Both walk the game's
     // object graph, which takes long enough to matter - so they are commands
     // for the worker rather than something a button does on the render thread.
@@ -338,14 +311,6 @@ struct Command {
   Kind kind = Kind::RefreshBoards;
   std::string text;   // board id, or a play URL
   int number = 0;     // tile index
-  /**
-   * A time in milliseconds, for a Check on a self-reported board.
-   *
-   * Zero means "no time" - which takes an unclaimed tile and nothing else,
-   * because there is then nothing for a challenger to beat. The site enforces
-   * that; this only carries it.
-   */
-  int time = 0;
 };
 
 class Shared {

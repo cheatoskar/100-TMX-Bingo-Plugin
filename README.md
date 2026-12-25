@@ -1,19 +1,27 @@
-<img src="docs/logo/logo.svg" width="96" align="right" alt="100 TMX Bingo Plugin logo">
+<img src="docs/logo/logo.svg" width="96" align="right" alt="100% TMX logo">
 
-# 100 TMX Bingo Plugin
+# 100% TMX
 
-An overlay for TrackMania Nations Forever and United Forever. It shows
-[100tmx.com](https://100tmx.com) bingo boards in the game, and tells you whether
-the map you're on has ever been finished on TMX and what it's worth to the
-100% TMX project.
+An overlay for TrackMania Nations Forever and United Forever, for the 100% TMX
+project: a replay on every map of the TrackMania Exchange. For the map you're on
+it shows
 
-You don't need to care about the 100% project to use it. Make a bingo board,
-send the link to a few friends, and race them for the evening.
+- whether it has ever been finished on TMX, and by whom,
+- how many points it's worth on [100tmx.com](https://100tmx.com),
+- whether somebody else is driving it right now,
+- its TMX top 10.
 
-![The 100% TMX and Bingo panels next to the menu, in game](images/cover.jpg)
+It also shows the weekly bingo board of 100tmx.com and starts its maps, and it
+hands your replays to the browser extension that uploads them to TMX.
+
+**Looking for maps to finish?** The
+[Legacy Randomizer](https://github.com/cheatoskar/legacy-randomizer) loads random
+TMX maps right in the game. The two run side by side.
+
+![The 100% TMX panel and the bingo board next to the menu, in game](images/cover.jpg)
 
 **[Download](../../releases/latest)** · [100tmx.com](https://100tmx.com) ·
-[Bingo boards](https://100tmx.com/events/bingo)
+[Weekly bingo](https://100tmx.com/events/bingo)
 
 ## Quick start
 
@@ -22,11 +30,10 @@ send the link to a few friends, and race them for the evening.
    [Install with ModLoader](#install-with-modloader-recommended-auto-updates)
    (or download `100TMX.zip` from [Releases](../../releases/latest), extract it
    and run `100TMX-Installer.exe`).
-3. Open the ModLoader, tick **100 TMX Bingo Plugin** and start the game.
+3. Open the ModLoader, tick **100% TMX** and start the game.
 4. Press **F9 → Connection → Connect** and approve the code on the page that
    opens.
-5. Join a board on [100tmx.com/events/bingo](https://100tmx.com/events/bingo),
-   pick it on the **Bingo** page in game, and drive.
+5. Drive. The panel shows the status of every map you load.
 
 ## Installing
 
@@ -47,7 +54,7 @@ own. Nothing to download, nothing to run.
      - 'https://cheatoskar.github.io/100-TMX-Bingo-Plugin/modloader/'
    ```
 
-4. Start the ModLoader. **100 TMX Bingo Plugin** appears in its list; pick it, tick
+4. Start the ModLoader. **100% TMX** appears in its list; pick it, tick
    it in your profile and start the game.
 
 New versions then arrive through the ModLoader's auto update (*Auto Update* in
@@ -138,46 +145,18 @@ The token is kept in `Documents\100TMX\config.ini`, encrypted for your Windows
 account, so copying the file to another PC doesn't work. On Windows 7 you need
 update KB3140245 (TLS 1.2).
 
-## Bingo
+## Weekly bingo
 
-A board is a grid of TMX maps. Drive a map to take its tile; if someone is
-faster, they take it from you. Full rows, columns and diagonals score extra.
+Every week 100tmx.com draws a board of maps nobody has finished. Enter it once on
+[100tmx.com/events/bingo](https://100tmx.com/events/bingo) (or just upload a
+replay for one of its maps), then it shows up in the game by itself:
 
-1. Someone makes a board at
-   [100tmx.com/events/bingo/new](https://100tmx.com/events/bingo/new) and sends
-   the link around. There's also a weekly board anyone can join.
-2. Everyone opens the link, signs in with Discord and presses **Enter**.
-3. In game, pick the board on the **Bingo** page.
-4. Click a tile and press **Play this map** to load it.
+1. Click a tile and press **Play this map** to load it.
+2. Finish it, upload the replay to TMX (see [below](#uploading-replays)).
+3. The site finds the replay on its own. **Verify replay** makes it look at once.
 
-Your friends don't need the mod, the board works in the browser too.
-
-| The board on the website | Making your own |
-|---|---|
-| ![](images/BingoPageonSite.png) | ![](images/CreateBiingoSite.png) |
-
-### How tiles are checked
-
-The person who makes the board decides:
-
-| Setting | With the mod |
-|---|---|
-| A replay driven for this board | Upload the replay to TMX, then press **Verify replay** |
-| Any replay on TMX | Same, but older replays count too |
-| No check | Your time goes on the tile when you finish, or type one with **Enter time...** |
-| Plugin and replay only | Your time goes on the tile when you finish, no typed times |
-
-The first two need your TMX account linked on the website
-([how](https://100tmx.com/guide/accounts)).
-
-On the last two, the mod submits your time the moment you cross the line, as
-long as it beats the current holder. Pausing at a checkpoint doesn't count as a
-finish. You can turn this off under **Settings → Auto-submit finishes**. Other
-players see the change within about 20 seconds.
-
-These times are self-reported. The mod is open source and nothing stops someone
-from sending a fake time, so these boards are for playing with people you
-trust.
+Private boards with your own rules, teams and friends are no longer part of this
+mod. They move into a bingo mod of their own.
 
 ## The 100% TMX panel
 
@@ -221,13 +200,13 @@ Connection page.
 **F9** opens the menu (change it under **Settings → Keys**). If you also use TM
 Vibrant Shaders, avoid F6-F9, F11 and F12; Ctrl+F9 stays theirs.
 
-There are two panels, **100% TMX** and **Bingo**. While you're driving, clicks
+There are two panels, **100% TMX** and **Weekly bingo**. While you're driving, clicks
 go through to the game. When you stop, pause or open the menu you can drag them
 around and pull the bottom-right corner to change their width. **-** folds a
 panel, **x** hides it (bring it back under **Settings**).
 
-The menu has pages for the current map (including the TMX top 10), your bingo
-boards, the connection, settings, a **Status** page that's useful for bug
+The menu has pages for the current map (including the TMX top 10), the weekly
+bingo, the connection, settings, a **Status** page that's useful for bug
 reports, and **About**.
 
 Settings are saved in `Documents\100TMX\config.ini`. Delete it to reset
@@ -236,8 +215,7 @@ everything.
 ## Privacy
 
 Nothing is sent until you connect. After that the mod sends the ID of the map
-you're on, what you do on bingo boards, and your finish time on self-reported
-boards. Sharing what you play can be turned off. Replays go from your PC
+you're on and the weekly tiles you ask it to verify. Sharing what you play can be turned off. Replays go from your PC
 through the browser extension to TMX, never to 100tmx.com.
 
 The mod only reads the game's memory and never changes the game or its files.
@@ -271,9 +249,6 @@ player_state = 0x314
 player_time = 0x2B0
 ```
 </details>
-
-**My time didn't go on the tile.** Check that the board is *No check* or
-*Plugin and replay only*, that you beat the holder, and that auto-submit is on.
 
 **I can't click the panels.** They ignore the mouse while you drive. Stop or
 press **F9**.

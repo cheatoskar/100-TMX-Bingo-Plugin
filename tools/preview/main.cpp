@@ -103,26 +103,22 @@ void fillState(const std::string& scene) {
 
     BoardHit hit;
     hit.boardId = "b1";
-    hit.title = "Friday night 5x5";
+    hit.title = "Weekly card";
     hit.idx = 8;
     hit.held = true;
     hit.holderName = "Brumm";
     hit.holderTime = 45020;
     hit.holderColor = rgb(96, 165, 250);
-    hit.selfReported = true;
     s.hits = {hit};
 
-    s.boards = {{"b1", "private", "Friday night 5x5", 5, "2026-10-20T20:00:00Z", 0, 0},
-                {"b2", "weekly", "Weekly card", 10, "2026-10-19T00:00:00Z", 0, 0},
-                {"b3", "private", "Red vs Blue", 4, "2026-10-25T18:00:00Z", 2, 1}};
+    s.boards = {{"b1", "weekly", "Weekly card", 5, "2027-10-20T20:00:00Z", 0, 0}};
     s.selectedBoard = "b1";
 
     BoardView& b = s.board;
     b.id = "b1";
-    b.title = "Friday night 5x5";
-    b.kind = "private";
+    b.title = "Weekly card";
+    b.kind = "weekly";
     b.size = 5;
-    b.verify = "trust";
     b.loaded = true;
     const unsigned colours[] = {rgb(250, 204, 21), rgb(96, 165, 250), rgb(244, 114, 182), rgb(74, 222, 128)};
     const char* holders[] = {"you", "Brumm", "Kestrel", "Ayla"};
@@ -167,7 +163,7 @@ void fillState(const std::string& scene) {
       s.update.status = UpdateInfo::Status::Available;
       s.update.version = "1.1.0";
       s.update.url = "https://github.com/cheatoskar/100-TMX-Bingo-Plugin/releases/tag/v1.1.0";
-      s.update.title = "100 TMX Bingo Plugin 1.1.0 - a menu in the look of TM Vibrant Shaders";
+      s.update.title = "100% TMX 1.2.0";
     }
     if (scene == "connection") {
       s.linked = false;

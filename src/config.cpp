@@ -199,7 +199,6 @@ void Config::load() {
       }
     } else if (section == "mod") {
       if (key == "share") shareWhatIAmPlaying = asBool(value, shareWhatIAmPlaying);
-      else if (key == "auto_submit") autoSubmitSelfReported = asBool(value, autoSubmitSelfReported);
       else if (key == "overlay") overlay = asBool(value, overlay);
       else if (key == "bingo_panel") bingoPanel = asBool(value, bingoPanel);
       else if (key == "panel_minimized") overlayMin = asBool(value, overlayMin);
@@ -326,7 +325,6 @@ void Config::save() const {
          << "token = " << sealToken(token) << "\n\n"
          << "[mod]\n"
          << "share = " << (shareWhatIAmPlaying ? "true" : "false") << "\n"
-         << "auto_submit = " << (autoSubmitSelfReported ? "true" : "false") << "\n"
          << "overlay = " << (overlay ? "true" : "false") << "\n"
          << "bingo_panel = " << (bingoPanel ? "true" : "false") << "\n"
          << "panel_minimized = " << (overlayMin ? "true" : "false") << "\n"

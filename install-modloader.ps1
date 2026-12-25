@@ -67,12 +67,12 @@ if (-not $packaging) {
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
 [System.IO.File]::WriteAllText("$product\description.yaml", @"
-name: 100 TMX Bingo Plugin
+name: 100% TMX
 author: cheatoskar
 type: modification
 homepage: 'https://100tmx.com/'
 icon_link: 'https://raw.githubusercontent.com/cheatoskar/100-TMX-Bingo-Plugin/main/images/icon.png'
-description: 'Bingo boards on screen while you drive - your tiles, the time to beat, and a button that starts any of their maps. Plus: is this map still open for the 100% TMX project, what is it worth, who finished it.'
+description: 'Is the map you are driving still unfinished on TMX, what is it worth to the 100% TMX project, who finished it, and is somebody else on it right now. With the weekly bingo board of 100tmx.com and replay upload through the browser extension.'
 "@, $utf8)
 
 # CoreMod is what actually loads mod DLLs into the game, so it is a real
@@ -82,13 +82,13 @@ executable: 100TMX.dll
 dependencies:
   - id: CoreMod
     version: ^1.0.1
-changelog: '- The bingo panel, map status, and map marks.'
+changelog: '- Map status, map marks and the weekly bingo board.'
 "@, $utf8)
 
 Copy-Item $Dll "$target\100TMX.dll" -Force
 
-Write-Host "Installed 100 TMX Bingo Plugin $Version to:" -ForegroundColor Green
+Write-Host "Installed 100% TMX $Version to:" -ForegroundColor Green
 Write-Host "  $target"
 Write-Host ""
-Write-Host 'Now open the ModLoader, tick "100 TMX Bingo Plugin" in the list, and start the game.'
+Write-Host 'Now open the ModLoader, tick "100% TMX" in the list, and start the game.'
 Write-Host "In game: F9 -> Connection -> Connect."

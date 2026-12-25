@@ -142,37 +142,6 @@ double nowSeconds() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-/**
- * A time as a person types it, in milliseconds - or -1 when it is not one.
- *
- * "1:23.45", "83.45", "83,45" and "83" (whole seconds) all work, because the
- * same board is played by people who write times three different ways and a
- * form that rejects two of them reads as broken.
- */
-int parseTimeMs(const char* text) {
-  std::string t;
-  for (const char* c = text; *c; ++c) {
-    if (*c == ' ') continue;
-    t += (*c == ',') ? '.' : *c;
-  }
-  if (t.empty()) return -1;
-  int minutes = 0;
-  const size_t colon = t.find(':');
-  if (colon != std::string::npos) {
-    const std::string m = t.substr(0, colon);
-    if (m.empty() || m.find_first_not_of("0123456789") != std::string::npos) return -1;
-    minutes = atoi(m.c_str());
-    t = t.substr(colon + 1);
-  }
-  if (t.empty() || t.find_first_not_of("0123456789.") != std::string::npos) return -1;
-  if (t.find('.') != t.rfind('.')) return -1;
-  const double seconds = atof(t.c_str());
-  if (colon != std::string::npos && seconds >= 60.0) return -1;
-  const double ms = (minutes * 60.0 + seconds) * 1000.0;
-  if (ms <= 0 || ms > 24.0 * 3600.0 * 1000.0) return -1;
-  return static_cast<int>(ms + 0.5);
-}
-
 std::string timeString(int ms) {
   if (ms <= 0) return "-";
   int minutes = ms / 60000;
@@ -195,12 +164,11 @@ ImVec4 fromU32(unsigned int packed, const ImVec4& fallback) {
 
 ImTextureID texId(void* texture) { return static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(texture)); }
 
-void pushCommand(Command::Kind kind, const std::string& text = "", int number = 0, int time = 0) {
+void pushCommand(Command::Kind kind, const std::string& text = "", int number = 0) {
   Command command;
   command.kind = kind;
   command.text = text;
   command.number = number;
-  command.time = time;
   shared().push(command);
 }
 
@@ -923,94 +891,19 @@ void drawStanding(const BoardView& board, int maxRows) {
  * takes tiles. `id` keeps two copies of this - one on the panel, one in the
  * menu - from ever being the same button.
  */
-void drawTileActions(const State& state, const BoardView& board, const Tile& tile, const char* id) {
+void drawTileActions(const BoardView& board, const Tile& tile, const char* id) {
   ImGui::PushID(id);
   ImGui::PushID(tile.idx);
   if (button("Play this map", Tone::Primary)) pushCommand(Command::Kind::Play, tile.playUrl);
   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Download from TMX and start");
 
-  if (board.selfReported()) {
-    // Nothing to upload and nothing to check: the board takes a time, and the
-    // only one we have is the run just finished on this very map.
-    const bool onIt = !state.map.uid.empty() && tile.trackId == state.map.trackId && tile.site == state.map.site;
-    const bool haveRun = onIt && state.raceState == 2 && state.raceTimeMs > 0;
-    const bool wouldTake = haveRun && (!tile.held || tile.holderTime <= 0 || state.raceTimeMs < tile.holderTime);
-    if (wouldTake) {
-      const std::string label = "Take with " + timeString(state.raceTimeMs);
-      sameLineIfRoom(label.c_str());
-      if (button(label.c_str(), Tone::Good)) pushCommand(Command::Kind::Check, board.id, tile.idx, state.raceTimeMs);
-    } else if (board.gameOnly()) {
-      // "Plugin and replay only" means the time comes from a run the game
-      // measured, or from the replay file on the website - never from a
-      // button. A mark with no time on it is exactly the typed-in claim that
-      // setting exists to rule out, so it is not offered.
-      ImGui::TextColored(kMuted, "Finish the map to claim this tile.");
-    } else {
-      // A "no check" board takes a time typed on the website, so it takes one
-      // typed here too - the same self-reporting the board already
-      // advertises, one step closer. No finish in hand is the usual reason to
-      // be here: a run driven before the overlay was open, or on another
-      // machine. Marking with no time at all is the second, quieter choice in
-      // the same box, and only on a tile nobody holds.
-      static char s_time[16] = "";
-      static std::string s_error;
-      sameLineIfRoom("Enter time...");
-      if (button("Enter time...")) {
-        s_time[0] = '\0';
-        s_error.clear();
-        ImGui::OpenPopup("##entertime");
-      }
-      ImGui::SetNextWindowSize(ImVec2(320.0f * g_scale, 0.0f));
-      if (ImGui::BeginPopup("##entertime")) {
-        ImGui::PushFont(g_fontTitle);
-        ImGui::TextWrapped("%s", tile.name.empty() ? "(unnamed map)" : tile.name.c_str());
-        ImGui::PopFont();
-        if (tile.held && tile.holderTime > 0) {
-          ImGui::TextColored(kMuted, "To beat: %s", timeString(tile.holderTime).c_str());
-        }
-        ImGui::TextColored(kMuted, "Time (e.g. 1:23.45)");
-        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::SetNextItemWidth(140.0f * g_scale);
-        const bool entered = ImGui::InputTextWithHint("##time", "0:00.00", s_time, sizeof(s_time),
-                                                      ImGuiInputTextFlags_EnterReturnsTrue);
-        ImGui::SameLine();
-        if (button("Claim", Tone::Good) || entered) {
-          const int ms = parseTimeMs(s_time);
-          if (ms < 0) {
-            s_error = "Invalid time";
-          } else if (tile.held && tile.holderTime > 0 && ms >= tile.holderTime) {
-            // The site would refuse it; saying so here saves the round trip.
-            s_error = "Must beat " + timeString(tile.holderTime);
-          } else {
-            pushCommand(Command::Kind::Check, board.id, tile.idx, ms);
-            ImGui::CloseCurrentPopup();
-          }
-        }
-        if (!s_error.empty()) ImGui::TextColored(kWarn, "%s", s_error.c_str());
-        ImGui::Separator();
-        if (!tile.held) {
-          if (button("Claim without time")) {
-            pushCommand(Command::Kind::Check, board.id, tile.idx, 0);
-            ImGui::CloseCurrentPopup();
-          }
-          if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Unclaimed tiles only. Any finish replaces it.");
-          }
-          ImGui::SameLine();
-        }
-        if (button("Cancel")) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-      }
-    }
-  } else {
-    sameLineIfRoom("Verify replay");
-    if (button("Verify replay", Tone::Good)) pushCommand(Command::Kind::Check, board.id, tile.idx);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Checks your replay on TMX and claims the tile if it is faster.");
-    if (!tile.uploadUrl.empty()) {
-      sameLineIfRoom("Upload page");
-      if (button("Upload page")) pushCommand(Command::Kind::OpenUrl, tile.uploadUrl);
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Open the TMX upload page");
-    }
+  sameLineIfRoom("Verify replay");
+  if (button("Verify replay", Tone::Good)) pushCommand(Command::Kind::Check, board.id, tile.idx);
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("Checks your replay on TMX and claims the tile if it is faster.");
+  if (!tile.uploadUrl.empty()) {
+    sameLineIfRoom("Upload page");
+    if (button("Upload page")) pushCommand(Command::Kind::OpenUrl, tile.uploadUrl);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Open the TMX upload page");
   }
   ImGui::PopID();
   ImGui::PopID();
@@ -1041,7 +934,7 @@ void drawTileDetail(const State& state, const BoardView& board, const Tile& tile
   }
   if (canClick) {
     ImGui::Spacing();
-    drawTileActions(state, board, tile, id);
+    drawTileActions(board, tile, id);
   }
 }
 
@@ -1072,30 +965,8 @@ void drawHit(const State& state, const BoardHit& hit, const char* id, bool canCl
   }
 
   const bool finished = state.raceState == 2 && state.raceTimeMs > 0;
-  // Would this run actually take the tile? The site refuses a slower one
-  // anyway, so offering it would be a button that exists to say no. An
-  // untimed hold reads as 0, which any real time beats.
-  const bool wouldTake = finished && (!hit.held || hit.holderTime <= 0 || state.raceTimeMs < hit.holderTime);
-
-  if (hit.selfReported) {
-    // This board checks nothing against TMX and says so on its own face, so
-    // the time the game measured can go straight on it. Nowhere else.
-    if (wouldTake && canClick) {
-      const std::string label = "Take the tile with " + timeString(state.raceTimeMs);
-      if (button(label.c_str(), Tone::Good)) pushCommand(Command::Kind::Check, hit.boardId, hit.idx, state.raceTimeMs);
-      if (!config().autoSubmitSelfReported) ImGui::TextColored(kMuted, "Auto-submit is off (Settings)");
-    } else if (finished && hit.held && !wouldTake) {
-      ImGui::TextColored(kMuted, "Slower than the holder");
-    } else if (!finished) {
-      ImGui::TextColored(kMuted, "Finish to claim");
-    }
-    // Taking a tile with *no time on it* lives in one place only - the tile's
-    // own detail, where it asks first. Offered here it sat a centimetre from
-    // "take the tile with 13.91" and got pressed out of reflex.
-  } else {
-    if (finished) ImGui::TextColored(kMuted, "Upload the replay to TMX, then verify.");
-    if (canClick && button("Verify replay", Tone::Good)) pushCommand(Command::Kind::Check, hit.boardId, hit.idx);
-  }
+  if (finished) ImGui::TextColored(kMuted, "Upload the replay to TMX, then verify.");
+  if (canClick && button("Verify replay", Tone::Good)) pushCommand(Command::Kind::Check, hit.boardId, hit.idx);
 
   ImGui::PopID();
   ImGui::PopID();
@@ -1427,14 +1298,6 @@ void drawPanelMap(const State& state, bool canClick) {
 // and the button that takes it. The top of the Bingo panel - while driving it
 // is the one thing on it that changes.
 void drawBingoHits(const State& state, bool canClick) {
-  // A map is loaded but the race state never resolved: the offsets for this
-  // build did not match. Everything that needs a finish is silently
-  // impossible, so it is said once rather than left to look like the board
-  // ignoring them.
-  if (state.inRace && state.raceState < 0) {
-    ImGui::TextColored(kWarn, "Race state unavailable (%s)", raceStepName(state.raceStep));
-    muted("Tiles cannot be filled in automatically. Use the website.");
-  }
   bool first = true;
   for (const BoardHit& hit : state.hits) {
     if (!first) ImGui::Separator();
@@ -1450,7 +1313,7 @@ void drawBoardNotes(const BoardView& board) {
   // say so, or it reads as a live board that ignores every finish.
   if (board.closed()) {
     ImGui::TextColored(kWarn, "Closed %s", board.endsAt.substr(0, 10).c_str());
-    muted("Select an active board in the menu (%s > Bingo).", keyName(config().toggleKey).c_str());
+    muted("The next weekly board shows up here by itself.");
   }
   if (board.myTeam > 0) {
     for (const TeamRow& team : board.teams) {
@@ -1461,13 +1324,7 @@ void drawBoardNotes(const BoardView& board) {
   } else if (board.teamCount > 0) {
     ImGui::TextColored(kWarn, "Team board - pick a side on the website");
   }
-  if (board.gameOnly()) {
-    muted("Game-verified: times come from the plugin or a replay file.");
-  } else if (board.selfReported()) {
-    muted("Self-reported: times are not checked against TMX.");
-  } else {
-    muted("TMX-verified: upload your replay, then verify.");
-  }
+  muted("Upload your replay to TMX to take a tile.");
 }
 
 void drawPanelBoard(const State& state, bool canClick) {
@@ -1522,13 +1379,13 @@ void drawBingoPanel(const State& state, bool canClick, float scale) {
 
   ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 6.0f * g_scale);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f * g_scale, 10.0f * g_scale));
-  if (ImGui::Begin("Bingo###tmx-bingo", nullptr, panelFlags(canClick))) {
+  if (ImGui::Begin("Weekly bingo###tmx-bingo", nullptr, panelFlags(canClick))) {
     ImGui::SetWindowFontScale(scale);
     const BoardView& board = state.board;
     const std::string subtitle = board.loaded ? (board.title.empty() ? board.id : board.title) : std::string();
-    drawPanelHeader(state, "Bingo", kMine, subtitle, canClick, false, &c.bingoPanel, &c.bingoMin);
+    drawPanelHeader(state, "Weekly bingo", kMine, subtitle, canClick, false, &c.bingoPanel, &c.bingoMin);
     if (!c.bingoMin) {
-      if (!state.hits.empty() || (state.inRace && state.raceState < 0)) {
+      if (!state.hits.empty()) {
         drawBingoHits(state, canClick);
         if (board.loaded) ImGui::Separator();
       }
@@ -1715,7 +1572,7 @@ void drawTopTen(const State& state) {
 }
 
 void drawPlayingPage(const State& state) {
-  pageTitle("Now playing", "Current map, your run, the TMX leaderboard and your bingo tiles.");
+  pageTitle("Now playing", "Current map, your run, the TMX leaderboard and the weekly bingo.");
   if (!state.attached || !state.inRace) {
     Panel panel("This map");
     drawPanelMap(state, true);
@@ -1771,9 +1628,9 @@ void drawPlayingPage(const State& state) {
     drawTopTen(state);
   }
   {
-    Panel panel("Boards");
+    Panel panel("Weekly bingo");
     if (state.hits.empty()) {
-      muted(state.linked ? "Not on any of your boards." : "Connect to see your boards.");
+      muted(state.linked ? "Not on the weekly board." : "Connect to see the weekly board.");
     }
     bool first = true;
     for (const BoardHit& hit : state.hits) {
@@ -1784,140 +1641,30 @@ void drawPlayingPage(const State& state) {
   }
 }
 
-// A board in the picker: a little grid in its own shape - filled with the
-// maps when it is the one open - its name, and what kind of board it is.
-bool boardCard(const char* id, const std::string& title, const std::string& line, int size, bool active,
-               const BoardView* view, float width) {
-  const float pad = 8.0f * g_scale;
-  const float art = std::floor(width * 0.42f);
-  const float textH = ImGui::GetFontSize() * 2.0f + pad * 2.0f;
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  const ImVec2 q(p.x + width, p.y + art + textH);
-  ImGui::PushID(id);
-  const bool clicked = ImGui::InvisibleButton("card", ImVec2(width, art + textH));
-  const bool hovered = ImGui::IsItemHovered();
-  ImGui::PopID();
-  const float rounding = 8.0f * g_scale;
-  ImDrawList* draw = ImGui::GetWindowDrawList();
-
-  draw->AddRectFilled(p, q, hovered ? IM_COL32(38, 40, 50, 255) : IM_COL32(26, 28, 35, 255), rounding);
-  draw->AddRectFilledMultiColor(ImVec2(p.x, p.y + rounding), ImVec2(q.x, p.y + art), IM_COL32(44, 30, 34, 255),
-                                IM_COL32(44, 30, 34, 255), IM_COL32(24, 26, 33, 255), IM_COL32(24, 26, 33, 255));
-  draw->AddRectFilled(p, ImVec2(q.x, p.y + rounding + 1.0f), IM_COL32(44, 30, 34, 255), rounding,
-                      ImDrawFlags_RoundCornersTop);
-
-  if (size > 0) {
-    const int n = std::clamp(size, 1, 12);
-    const float side = art - pad * 2.0f;
-    const float gap = std::max(1.0f, side * 0.025f);
-    const float cell = (side - gap * (n - 1)) / n;
-    const ImVec2 o(p.x + (width - side) * 0.5f, p.y + pad);
-    for (int i = 0; i < n * n; i++) {
-      const ImVec2 a(o.x + (i % n) * (cell + gap), o.y + (i / n) * (cell + gap));
-      const ImVec2 b(a.x + cell, a.y + cell);
-      const Tile* tile = view ? tileAt(*view, i) : nullptr;
-      void* texture = tile ? textures::get(tile->imageUrl) : nullptr;
-      if (texture) {
-        draw->AddImage(texId(texture), a, b, ImVec2(0.21875f, 0.0f), ImVec2(0.78125f, 1.0f));
-        if (tile->held) draw->AddRectFilled(a, b, col(fromU32(tile->holderColor, kTaken), 0.45f));
-      } else {
-        const bool held = tile && tile->held;
-        draw->AddRectFilled(a, b, held ? col(fromU32(tile->holderColor, kTaken), 0.7f) : IM_COL32(255, 255, 255, 22),
-                            2.0f);
-      }
-    }
-  } else {
-    // "None": the panel without a board.
-    const char* none = "100% TMX only";
-    const ImVec2 s = ImGui::CalcTextSize(none);
-    draw->AddText(ImVec2(p.x + (width - s.x) * 0.5f, p.y + (art - s.y) * 0.5f), IM_COL32(255, 255, 255, 120), none);
-  }
-
-  if (active) {
-    const char* label = "ACTIVE";
-    tag(draw, ImVec2(p.x + pad, p.y + pad), label, col(kAccent), IM_COL32_WHITE, ImGui::GetFontSize() * 0.75f);
-  }
-
-  const ImVec4 clip(p.x + pad, p.y + art, q.x - pad, q.y - pad * 0.5f);
-  draw->AddText(g_fontTitle, ImGui::GetFontSize() * 1.05f, ImVec2(p.x + pad, p.y + art + pad * 0.6f), IM_COL32_WHITE,
-                title.c_str(), nullptr, 0.0f, &clip);
-  draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.9f,
-                ImVec2(p.x + pad, p.y + art + pad * 0.6f + ImGui::GetFontSize() * 1.15f), col(kMuted), line.c_str(),
-                nullptr, 0.0f, &clip);
-
-  if (active) {
-    draw->AddRect(p, q, col(kAccent), rounding, 0, 2.0f * g_scale);
-  } else if (hovered) {
-    draw->AddRect(p, q, IM_COL32(255, 255, 255, 90), rounding, 0, 1.5f * g_scale);
-  }
-  return clicked;
-}
-
 void drawBingoPage(const State& state) {
-  pageTitle("Bingo", "Choose the board shown in the panel. Select a tile for details.");
+  pageTitle("Weekly bingo", "The weekly board of 100tmx.com. Select a tile to load its map.");
   if (!state.linked) {
     Panel panel("Board");
-    muted("Connect this PC to load your boards.");
+    muted("Connect this PC to load the weekly board.");
     if (button("Go to Connection", Tone::Primary)) config().menuPage = kConnection;
     return;
   }
 
-  // The picker, as cards.
   if (chip("Refresh", false)) pushCommand(Command::Kind::RefreshBoards);
-  if (ImGui::IsItemHovered()) ImGui::SetTooltip("Reload your boards");
-  ImGui::SameLine();
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextColored(kMuted, "%s",
-                     state.boards.empty() ? "You are not in any board that is still running - join one on the website."
-                                          : "Your boards");
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("Reload the board");
   ImGui::Spacing();
 
-  struct Card {
-    std::string id, title, line;
-    int size;
-  };
-  std::vector<Card> cards;
-  cards.push_back({"", "No board", "The panel shows the map only", 0});
-  // The picker lists running boards only, so a board that ended while it was
-  // selected would vanish from here and stay on the panel. It keeps its card,
-  // saying it is over.
-  const BoardView& shown = state.board;
-  bool listed = false;
-  for (const BoardSummary& board : state.boards) listed |= board.id == state.selectedBoard;
-  if (!listed && shown.loaded && shown.id == state.selectedBoard && !shown.id.empty()) {
-    cards.push_back({shown.id, shown.title.empty() ? shown.id : shown.title,
-                     "closed " + shown.endsAt.substr(0, std::min<size_t>(10, shown.endsAt.size())),
-                     shown.size > 0 ? shown.size : 5});
-  }
-  for (const BoardSummary& board : state.boards) {
-    std::string line = board.kind;
-    // Teams are worth knowing before the board is opened - and "no side yet"
-    // is the one state that needs the website to fix.
-    if (board.teams > 0) line += board.myTeam > 0 ? " - teams" : " - teams, pick a side on the site";
-    if (board.endsAt.size() >= 10) line += " - ends " + board.endsAt.substr(0, 10);
-    cards.push_back({board.id, board.title.empty() ? board.id : board.title, line, board.size > 0 ? board.size : 5});
-  }
-  const float spacing = 12.0f * g_scale;
-  const float avail = ImGui::GetContentRegionAvail().x;
-  const int columns = std::max(1, static_cast<int>((avail + spacing) / (140.0f * g_scale + spacing)));
-  const float width = std::floor((avail - spacing * (columns - 1)) / columns);
-  for (size_t i = 0; i < cards.size(); i++) {
-    if (i % columns != 0) ImGui::SameLine(0.0f, spacing);
-    const Card& card = cards[i];
-    const bool active = card.id == state.selectedBoard;
-    const BoardView* view = active && state.board.loaded && state.board.id == card.id ? &state.board : nullptr;
-    const std::string id = "board:" + card.id;
-    if (boardCard(id.c_str(), card.title, card.line, card.size, active, view, width) && !active) {
-      g_panelTile = -1;
-      g_menuTile = -1;
-      pushCommand(Command::Kind::SelectBoard, card.id);
-    }
-  }
-  ImGui::Dummy(ImVec2(0.0f, spacing * 0.5f));
-
   const BoardView& board = state.board;
-  if (state.selectedBoard.empty() || !board.loaded) {
-    if (!state.selectedBoard.empty()) ImGui::TextColored(kMuted, "Loading board...");
+  if (!board.loaded) {
+    Panel panel("Board");
+    if (!state.selectedBoard.empty()) {
+      muted("Loading board...");
+      return;
+    }
+    muted("You are not on this week's board yet. Enter it on the website.");
+    if (button("Weekly board", Tone::Primary)) {
+      pushCommand(Command::Kind::OpenUrl, "https://100tmx.com/events/bingo");
+    }
     return;
   }
 
@@ -2078,20 +1825,9 @@ void drawSettingsPage(const State& state) {
   pageTitle("Settings", "Changes are saved immediately.");
   Columns columns(270.0f);
   {
-    Panel panel("Bingo");
-    bool autoSubmit = config().autoSubmitSelfReported;
-    if (switchRow("Auto-submit finishes", &autoSubmit)) {
-      config().autoSubmitSelfReported = autoSubmit;
-      config().save();
-    }
-    muted("Self-reported and game-verified boards only, and only when the run beats the holder. A finish counts once "
-          "the game reports it or writes the replay - never a pause. TMX-verified boards always need a replay on TMX.");
-  }
-  columns.next();
-  {
     Panel panel("Panel");
     bool bingoOn = config().bingoPanel;
-    if (switchRow("Bingo panel", &bingoOn)) {
+    if (switchRow("Weekly bingo", &bingoOn)) {
       config().bingoPanel = bingoOn;
       config().save();
     }
@@ -2311,7 +2047,7 @@ void drawAboutPage(const State& state) {
     ImGui::Bullet();
     ImGui::TextWrapped("Shows whether the current map is still open for the 100%% TMX project, and its value.");
     ImGui::Bullet();
-    ImGui::TextWrapped("Shows your bingo board and submits tiles according to each board's rules.");
+    ImGui::TextWrapped("Shows the weekly bingo board and starts its maps.");
     ImGui::Bullet();
     ImGui::TextWrapped("Optionally passes replays to the browser extension for upload.");
     ImGui::Spacing();
@@ -2419,8 +2155,8 @@ void drawMenuHeader(const State& state) {
 }
 
 void drawNavigation(const State& state) {
-  static const char* const kPages[] = {"Now playing", "Bingo", "Connection", "Settings", "Status", "About"};
-  static const char* const kHints[] = {"Current map and leaderboard", "Your boards", "Account and replay upload",
+  static const char* const kPages[] = {"Now playing", "Weekly bingo", "Connection", "Settings", "Status", "About"};
+  static const char* const kHints[] = {"Current map and leaderboard", "The board of the week", "Account and replay upload",
                                        "Behaviour and appearance", "Diagnostics", "About"};
   const float h = 38.0f * g_scale;
   ImDrawList* draw = ImGui::GetWindowDrawList();
