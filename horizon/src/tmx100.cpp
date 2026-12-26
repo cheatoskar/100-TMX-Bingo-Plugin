@@ -112,6 +112,17 @@ int g_upload = kUploadUnknown;
 uint64_t g_uploadAt = 0;
 int g_uploadSerial = 0; // answers to older requests do not count
 bool g_uploadAsk = false, g_uploadBusy = false;
+// ---- the TMX Upload module, which the browser extension talks to (and TM Horizon too)
+typedef int(__cdecl* SwitchPluginFn)(const char* id, int on);                 // host 0.4.7
+typedef int(__cdecl* ShowWidgetFn)(const char* plugin, const char* key, int on); // host 0.4.7
+typedef uint32_t(HORIZON_CALL* UploadStateFn)(void);
+typedef void(HORIZON_CALL* UploadAnswerFn)(int32_t allow);
+SwitchPluginFn g_switchPlugin = nullptr;
+ShowWidgetFn g_showWidget = nullptr;
+int g_fakeModule = -9;      // tests: the module's state instead of the host's
+uint32_t g_fakeUploader = 0; // tests: TmxUpload_State's bits
+// ---- what the player wants to see
+bool g_showOthers = true, g_tellOthers = true, g_tellFinished = true;
 
 // ---- 100tmx.com
 std::string g_token;
@@ -170,6 +181,8 @@ int thumbKey(const std::string& site, int id) {
 }
 bool playable(const std::string& site) { return std::find(g_sites.begin(), g_sites.end(), site) != g_sites.end(); }
 bool linked() { return !g_token.empty(); }
+bool g_keyStored = false; // the key is in the file, so its end there ends it here
+uint64_t g_keyAt = 0;
 
 void openLink(const std::string& url) {
     if (!bingo::webLinkOk(url)) return;
@@ -393,8 +406,9 @@ void clearOnline() {
     g_marked = false;
 }
 void unlinkSite(const char* why) {
+    if (bingo::loadToken() == g_token) bingo::forgetToken(); // not a newer one from the other module
     g_token.clear();
-    bingo::forgetToken();
+    g_keyStored = false;
     clearOnline();
     g_onlineErr = why;
     logf(HORIZON_LOG_INFO, "100tmx.com: not connected any more");
@@ -481,8 +495,8 @@ void handleStatus(const Pending& p, const tmx::NetResult& res) {
     g_statusErr.clear();
     const bool same = g_statusUid == p.key;
     const std::vector<std::string> in = tmx100::arrived(same ? g_status : tmx100::Status(), s);
-    if (!in.empty()) ck::toast(g_host, HORIZON_TOAST_INFO, (in[0] + (in.size() > 1 ? " and " + std::to_string(in.size() - 1) + " more drive" : std::string(" drives")) + " this map too").c_str(), "100% TMX");
-    if (same && g_status.open == 1 && s.open == 0) ck::toast(g_host, HORIZON_TOAST_WARN, "Map finished", s.finishedBy.empty() ? "Somebody was faster" : ("by " + s.finishedBy).c_str());
+    if (!in.empty() && g_tellOthers) ck::toast(g_host, HORIZON_TOAST_INFO, (in[0] + (in.size() > 1 ? " and " + std::to_string(in.size() - 1) + " more drive" : std::string(" drives")) + " this map too").c_str(), "100% TMX");
+    if (same && g_tellFinished && g_status.open == 1 && s.open == 0) ck::toast(g_host, HORIZON_TOAST_WARN, "Map finished", s.finishedBy.empty() ? "Somebody was faster" : ("by " + s.finishedBy).c_str());
     g_status = s;
     g_statusUid = p.key;
 }
@@ -507,7 +521,8 @@ void handleSite(const Pending& p, const tmx::NetResult& res) {
         if (s == "approved") {
             g_conn = Connecting();
             g_token = token;
-            if (!bingo::saveToken(token)) logf(HORIZON_LOG_WARN, "could not save the 100tmx.com key, connected for this session only");
+            g_keyStored = bingo::saveToken(token);
+            if (!g_keyStored) logf(HORIZON_LOG_WARN, "could not save the 100tmx.com key, connected for this session only");
             clearOnline();
             ck::toast(g_host, HORIZON_TOAST_OK, "Connected", kSiteHost);
         } else if (!s.empty() && s != "pending") {
@@ -596,8 +611,26 @@ void handleThumb(const Pending& p, tmx::NetResult& res) {
     g_thumbs.put(p.id, Thumb{tex, res.w, res.h}, &evicted);
     for (const Thumb& e : evicted) g_deferred.push_back(e.tex);
 }
+// Bingo and 100% TMX share the key: connected or disconnected in one of them (or in another game), the other follows.
+void syncKey() {
+    if (tickMs() < g_keyAt) return;
+    g_keyAt = tickMs() + 2000;
+    if (linked()) {
+        if (g_keyStored && !bingo::tokenStored()) unlinkSite("");
+        return;
+    }
+    const std::string token = bingo::loadToken();
+    if (token.empty()) return;
+    g_token = token;
+    g_keyStored = true;
+    g_conn = Connecting();
+    clearOnline();
+    g_onlineErr.clear();
+    logf(HORIZON_LOG_INFO, "100tmx.com: connected, with the key that is already on this PC");
+}
 void pump() {
     if (!g_host || !g_enabled) return;
+    syncKey();
     for (tmx::Net* net : {&g_net, &g_siteNet}) {
         tmx::NetResult res;
         while (net->poll(res)) {
@@ -904,35 +937,78 @@ void askUpload(bool enable) {
                                    : g_host->bridge_request(g_host->plugin, "GET", ("/v1/upload/state?site=" + g_gameSite).c_str(), nullptr, 0, &uploadAnswer, serial);
     if (r != HORIZON_OK) g_uploadBusy = false;
 }
-// The project lives from replays on TMX: says whether TM Horizon uploads the autosaves, and switches it on after a question.
-void drawUpload(const ck::Palette& pal, const ck::Look& L) {
-    if (!bridgeThere()) {
-        g_upload = kUploadUnknown;
-        ck::hint(pal, "Works best with autosave upload in TM Horizon.");
-        return;
+// -1 not in this client, 0 off, 1 running, 2 in a moment or after a restart
+int uploadModule(int on = -1) {
+    if (g_fakeModule != -9) {
+        if (on >= 0) g_fakeModule = on;
+        return g_fakeModule;
     }
-    if (!g_uploadAt || tickMs() - g_uploadAt > kUploadLookMs) askUpload(false);
-    if (g_upload == kUploadOn) {
-        g_uploadAsk = false;
-        colouredText(pal.ok, "Autosave upload is on");
-        return;
+    return g_switchPlugin ? g_switchPlugin("tmx-upload", on) : -1;
+}
+FARPROC uploadExport(const char* name) {
+    const HMODULE m = GetModuleHandleW(L"tmx-upload.dll");
+    return m ? GetProcAddress(m, name) : nullptr;
+}
+uint32_t uploaderBits() {
+    if (g_fakeModule != -9) return g_fakeUploader;
+    const auto f = reinterpret_cast<UploadStateFn>(uploadExport("TmxUpload_State"));
+    return f ? f() : 0;
+}
+void answerUploader(bool allow) {
+    if (const auto f = reinterpret_cast<UploadAnswerFn>(uploadExport("TmxUpload_Answer"))) f(allow ? 1 : 0);
+}
+// A button at the right end of the open row.
+bool rowButton(const ck::Look& L, const char* label, float width, bool primary = false, float right = 0.0f) {
+    const float h = ImGui::GetFrameHeight();
+    ck::rowControl(width + right, h);
+    return ck::button(L, label, ImVec2(width, h), primary);
+}
+// The project lives from replays on TMX. Two ways to get the autosaves there: TM Horizon, or the browser extension
+// through the TMX Upload module. One is enough; both are switched on here, after a press.
+void drawUpload(const ck::Look& L) {
+    const float s = S();
+    ck::sectionHeading(g_host, "Autosave upload");
+    // TM Horizon
+    const bool there = bridgeThere();
+    if (!there) g_upload = kUploadUnknown;
+    else if (!g_uploadAt || tickMs() - g_uploadAt > kUploadLookMs) askUpload(false);
+    if (!there || g_upload == kUploadOn) g_uploadAsk = false;
+    const char* st = !there ? "Not running"
+                     : g_upload == kUploadOn ? "Uploads this game's new autosaves"
+                     : g_upload == kUploadOff ? (g_uploadAsk ? "Upload new autosaves with your TMX account?" : "Connected, upload is off")
+                                              : "Connected";
+    ck::rowBegin(g_host, "TM Horizon", "Uploads new autosaves to TMX by itself.", st);
+    if (there && g_upload == kUploadOff) {
+        ImGui::BeginDisabled(g_uploadBusy);
+        if (!g_uploadAsk) {
+            if (rowButton(L, "Activate", 100.0f * s, true)) g_uploadAsk = true;
+        } else {
+            if (rowButton(L, "Yes", 60.0f * s, true, 68.0f * s)) askUpload(true);
+            if (rowButton(L, "No", 60.0f * s)) g_uploadAsk = false;
+        }
+        ImGui::EndDisabled();
     }
-    if (g_upload == kUploadUnknown) {
-        ck::hint(pal, "Works best with autosave upload in TM Horizon.");
-        return;
+    ck::rowEnd(g_host);
+    // the browser extension
+    const int mod = uploadModule();
+    const uint32_t bits = mod == 1 ? uploaderBits() : 0;
+    const bool asks = (bits & 8u) && (bits & 16u);
+    st = mod < 0 ? "Needs the TMX Upload module"
+         : mod == 0 ? "Off"
+         : mod == 2 ? "Starting..."
+         : asks ? "Wants to upload your replays"
+         : (bits & 4u) ? "Connected"
+         : (bits & 1u) ? "Waiting for the browser" : "Not available, see TMX Upload";
+    ck::rowBegin(g_host, "Browser extension", "The TMX extension from 100tmx.com, without TM Horizon. Needs a browser signed in to TMX.", st);
+    if (mod == 0) {
+        if (rowButton(L, "Activate", 100.0f * s, true)) uploadModule(1);
+    } else if (asks) {
+        if (rowButton(L, "Allow", 60.0f * s, true, 68.0f * s)) answerUploader(true);
+        if (rowButton(L, "No", 60.0f * s)) answerUploader(false);
+    } else if (mod == 1) {
+        if (rowButton(L, "Off", 60.0f * s)) uploadModule(0);
     }
-    const float w = 110.0f * S();
-    if (!g_uploadAsk) {
-        ck::hint(pal, "Works best with autosave upload.");
-        if (ck::button(L, "Activate", ImVec2(w, 0), true)) g_uploadAsk = true;
-        return;
-    }
-    ImGui::TextWrapped("TM Horizon uploads your new autosaves of this game to TMX, with your account.");
-    ImGui::BeginDisabled(g_uploadBusy);
-    if (ck::button(L, "Yes", ImVec2(w, 0), true)) askUpload(true);
-    ImGui::SameLine();
-    if (ck::button(L, "No", ImVec2(w, 0))) g_uploadAsk = false;
-    ImGui::EndDisabled();
+    ck::rowEnd(g_host);
 }
 
 ImVec4 toneColour(const ck::Palette& pal, int tone) { return tone == tmx100::kGood ? pal.ok : tone == tmx100::kWarn ? pal.warn : tone == tmx100::kMuted ? pal.muted : pal.text; }
@@ -948,8 +1024,20 @@ void statusLines(const ck::Palette& pal) {
     const tmx100::Text t = tmx100::statusLine(g_status);
     colouredText(toneColour(pal, t.tone), t.text);
     const std::string also = tmx100::alsoLine(g_status);
-    if (!also.empty()) colouredText(pal.warn, also);
+    if (!also.empty() && g_showOthers) colouredText(pal.warn, also);
     if (g_finishMs > 0 && g_status.open == 1 && !g_status.excluded) colouredText(pal.ok, "Finished in " + ck::fmtTime(g_finishMs) + ", upload the replay");
+}
+
+void shareRow() {
+    const bool known = !g_uid.empty() && g_statusUid == g_uid;
+    const char* st = !g_share || !known ? nullptr
+                     : g_status.marked ? "100tmx.com shows you on this map"
+                     : !g_status.onExchange ? "Not shown: this map is not on TMX"
+                     : g_status.excluded || g_status.open != 1 ? "Not shown: only unfinished maps are listed" : nullptr;
+    if (ck::switchRow(g_host, "Share", &g_share, "Others see on 100tmx.com that you drive this map.", st)) {
+        g_host->set_int(g_host->plugin, "Share", g_share ? 1 : 0);
+        g_reportAt = 0;
+    }
 }
 
 // ---- the running map
@@ -961,6 +1049,7 @@ void HORIZON_CALL drawMapPage(void*) {
     const ck::Look L = ck::look(g_host);
     if (!linked()) {
         drawConnect(pal, L);
+        drawUpload(L);
         return;
     }
     ck::titleItem(L, g_uid.empty() ? "No map" : g_mapName.empty() ? "Map" : g_mapName.c_str());
@@ -975,15 +1064,38 @@ void HORIZON_CALL drawMapPage(void*) {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Opens TMX in the browser.");
     }
     ImGui::Dummy(ImVec2(0, 10.0f * s));
-    if (ck::switchRow(g_host, "Share", &g_share, "Others see on 100tmx.com that you drive this map.")) {
-        g_host->set_int(g_host->plugin, "Share", g_share ? 1 : 0);
-        g_reportAt = 0;
+    shareRow();
+    drawUpload(L);
+}
+
+// ---- settings: the window on screen, the messages, the upload, the connection
+void drawSettings() {
+    beginFrame();
+    const float s = S();
+    const ck::Look L = ck::look(g_host);
+    const auto row = [](const char* label, bool* v, const char* key, const char* help) {
+        if (ck::switchRow(g_host, label, v, help)) g_host->set_int(g_host->plugin, key, *v ? 1 : 0);
+    };
+    ck::sectionHeading(g_host, "While driving", true);
+    if (g_showWidget) {
+        const int shown = g_showWidget("tmx100", "status", -1);
+        bool on = shown == 1;
+        if (shown >= 0 && ck::switchRow(g_host, "Map window", &on, "Says whether the map is still open or who finished it. Move it with Layout.")) g_showWidget("tmx100", "status", on ? 1 : 0);
     }
-    ImGui::Dummy(ImVec2(0, 6.0f * s));
-    drawUpload(pal, L);
-    ImGui::Dummy(ImVec2(0, 10.0f * s));
-    if (ck::button(L, "Disconnect", ImVec2(110.0f * s, 0))) unlinkSite("");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Bingo uses the same connection.");
+    row("Other drivers", &g_showOthers, "ShowOthers", "The window names who else drives this map.");
+    ck::sectionHeading(g_host, "Messages");
+    row("Somebody joins", &g_tellOthers, "TellOthers", "When another driver starts on your map.");
+    row("Map finished", &g_tellFinished, "TellFinished", "When somebody finishes your map before you.");
+    drawUpload(L);
+    ck::sectionHeading(g_host, "100tmx.com");
+    if (linked()) {
+        shareRow();
+        ck::rowBegin(g_host, "Connection", "Bingo uses the same one.", "Connected");
+        if (rowButton(L, "Disconnect", 110.0f * s)) unlinkSite("");
+        ck::rowEnd(g_host);
+    } else {
+        drawConnect(ck::palette(g_host), L);
+    }
 }
 
 // ---- the weekly board
@@ -1082,7 +1194,12 @@ void resetState() {
 }
 void begin() { // switched on, or the game started
     g_share = g_host->get_int(g_host->plugin, "Share", 0) == 1;
+    g_showOthers = g_host->get_int(g_host->plugin, "ShowOthers", 1) != 0;
+    g_tellOthers = g_host->get_int(g_host->plugin, "TellOthers", 1) != 0;
+    g_tellFinished = g_host->get_int(g_host->plugin, "TellFinished", 1) != 0;
     g_token = bingo::loadToken();
+    g_keyStored = linked();
+    g_keyAt = 0;
 }
 void leaveMap() {
     releaseMark();
@@ -1103,8 +1220,8 @@ int hookOut(char* out, int32_t outSize, const std::string& text, int code) {
 }
 std::string stateText() {
     char b[1200];
-    snprintf(b, sizeof(b), "upload=%d linked=%d connecting=%d share=%d marked=%d known=%d open=%d score=%d also=%d board=%d tiles=%d checking=%d links=%d map=\"%s\" line=\"%s\" msg=\"%s\" err=\"%s\" file=\"%s\" url=\"%s\"",
-             g_upload, linked() ? 1 : 0, g_conn.active ? 1 : 0, g_share ? 1 : 0, g_marked ? 1 : 0, !g_uid.empty() && g_statusUid == g_uid ? 1 : 0, g_status.open, g_status.score, static_cast<int>(g_status.alsoHere.size()),
+    snprintf(b, sizeof(b), "upload=%d module=%d linked=%d connecting=%d share=%d marked=%d known=%d open=%d score=%d also=%d board=%d tiles=%d checking=%d links=%d map=\"%s\" line=\"%s\" msg=\"%s\" err=\"%s\" file=\"%s\" url=\"%s\"",
+             g_upload, uploadModule(), linked() ? 1 : 0, g_conn.active ? 1 : 0, g_share ? 1 : 0, g_marked ? 1 : 0, !g_uid.empty() && g_statusUid == g_uid ? 1 : 0, g_status.open, g_status.score, static_cast<int>(g_status.alsoHere.size()),
              g_haveBoard ? 1 : 0, static_cast<int>(g_board.tiles.size()), g_checking, g_links, g_uid.c_str(), tmx100::statusLine(g_status).text.c_str(), g_msg.text.c_str(),
              (g_onlineErr.empty() ? g_statusErr : g_onlineErr).c_str(), g_lastFile.c_str(), g_lastUrl.c_str());
     return b;
@@ -1119,7 +1236,7 @@ static const HorizonPluginInfo kInfo = {
     "100% TMX",
     kVersion,
     HORIZON_GAME_ALL,
-    HORIZON_CAP_GAME_CONTROL | HORIZON_CAP_OVERLAY | HORIZON_CAP_GAME_EVENTS,
+    HORIZON_CAP_MENU | HORIZON_CAP_GAME_CONTROL | HORIZON_CAP_OVERLAY | HORIZON_CAP_GAME_EVENTS,
     HORIZON_FLAG_ONLINE_OK | HORIZON_FLAG_LIVE_TOGGLE,
     "cheatoskar",
     "Is this map still unfinished on TMX, and who else drives it.",
@@ -1155,6 +1272,10 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonPlugin_Init(const HorizonHostApi* hos
     tmx::pruneCache(g_thumbDir, kThumbCacheFiles);
     resetState();
     g_uid.clear();
+    if (const HMODULE h = GetModuleHandleW(L"host.dll")) {
+        g_switchPlugin = reinterpret_cast<SwitchPluginFn>(GetProcAddress(h, "HorizonHost_SwitchPlugin"));
+        g_showWidget = reinterpret_cast<ShowWidgetFn>(GetProcAddress(h, "HorizonHost_ShowWidget"));
+    }
     g_enabled = true;
     begin();
     host->subscribe(host->plugin, HORIZON_EVENT_BIT(HORIZON_EVENT_MAP_LOADED) | HORIZON_EVENT_BIT(HORIZON_EVENT_FINISH) | HORIZON_EVENT_BIT(HORIZON_EVENT_MENU_ENTERED));
@@ -1179,7 +1300,7 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonPlugin_Init(const HorizonHostApi* hos
     d = HorizonPanelDef();
     d.size = sizeof(d);
     d.key = "status";
-    d.title = "100% TMX";
+    d.title = "Map window";
     d.icon = HZ_ICON_CHECK;
     d.flags = HORIZON_PANEL_HUD | HORIZON_PANEL_ON_MAP | HORIZON_PANEL_IN_RACE;
     d.draw = &drawWidget;
@@ -1189,6 +1310,10 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonPlugin_Init(const HorizonHostApi* hos
     host->register_panel(host->plugin, &d);
     host->log(host->plugin, HORIZON_LOG_INFO, "---- 100%% TMX %s start (%s, 100tmx.com: %s) ----", kVersion, tmx::siteHost(g_gameSite).c_str(), linked() ? "connected" : "not connected");
     return 0;
+}
+
+HORIZON_EXPORT void HORIZON_CALL HorizonPlugin_DrawMenu(void) {
+    if (g_enabled && g_host) drawSettings();
 }
 
 HORIZON_EXPORT void HORIZON_CALL HorizonPlugin_Shutdown(void) {
@@ -1278,7 +1403,7 @@ HORIZON_EXPORT void HORIZON_CALL HorizonClient_TestNet(TmxFetchFn fetch, TmxLink
 }
 HORIZON_EXPORT void HORIZON_CALL HorizonClient_TestFolder(const char* folder) { bingo::setTokenFolder(folder ? folder : ""); }
 
-// Test hook. token X | connect | pollnow | share N | again (ask for the map now) | board | sel N | play N | check N | activate N | unlink | pump | state
+// Test hook. token X | connect | pollnow | share N | again (ask for the map now) | board | sel N | play N | check N | activate N | module N BITS | tell N | unlink | pump | state
 HORIZON_EXPORT int32_t HORIZON_CALL HorizonClient_TestHook(const char* cmd, char* out, int32_t outSize) {
     if (!cmd) return hookOut(out, outSize, "error: no command", -1);
     const std::string line = cmd;
@@ -1289,6 +1414,8 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonClient_TestHook(const char* cmd, char
     const int n = atoi(arg.c_str());
     if (c == "token") {
         g_token = arg;
+    } else if (c == "key") { // look at the key file now
+        g_keyAt = 0;
     } else if (c == "connect") {
         connect();
     } else if (c == "pollnow") {
@@ -1310,6 +1437,13 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonClient_TestHook(const char* cmd, char
     } else if (c == "activate") { // 0 the question, 1 yes
         g_uploadAsk = true;
         if (n) askUpload(true);
+    } else if (c == "module") { // the TMX Upload module: its state, then TmxUpload_State's bits
+        g_fakeModule = n;
+        const size_t q = arg.find(' ');
+        g_fakeUploader = q == std::string::npos ? 0u : static_cast<uint32_t>(atoi(arg.c_str() + q + 1));
+    } else if (c == "tell") { // bit 1: other drivers, 2: map finished
+        g_tellOthers = (n & 1) != 0;
+        g_tellFinished = (n & 2) != 0;
     } else if (c == "map") { // previews: UID NAME, a map without an event
         const size_t q = arg.find(' ');
         g_uid = arg.substr(0, q);

@@ -99,12 +99,13 @@ int main(int argc, char** argv) {
     const InfoFn pInfo = reinterpret_cast<InfoFn>(GetProcAddress(dll, "HorizonPlugin_Info"));
     const InitFn pInit = reinterpret_cast<InitFn>(GetProcAddress(dll, "HorizonPlugin_Init"));
     const VoidFn pShutdown = reinterpret_cast<VoidFn>(GetProcAddress(dll, "HorizonPlugin_Shutdown"));
+    const VoidFn pDrawMenu = reinterpret_cast<VoidFn>(GetProcAddress(dll, "HorizonPlugin_DrawMenu"));
     const IntFn pSetEnabled = reinterpret_cast<IntFn>(GetProcAddress(dll, "HorizonPlugin_SetEnabled"));
     const FolderFn pFolder = reinterpret_cast<FolderFn>(GetProcAddress(dll, "HorizonClient_TestFolder"));
     pEvent = reinterpret_cast<EventFn>(GetProcAddress(dll, "HorizonPlugin_OnEvent"));
     pHook = reinterpret_cast<HookFn>(GetProcAddress(dll, "HorizonClient_TestHook"));
     const faketmx::TestNetFn pNet = reinterpret_cast<faketmx::TestNetFn>(GetProcAddress(dll, "HorizonClient_TestNet"));
-    if (!pInfo || !pInit || !pShutdown || !pSetEnabled || !pFolder || !pEvent || !pHook || !pNet) {
+    if (!pInfo || !pInit || !pShutdown || !pSetEnabled || !pFolder || !pDrawMenu || !pEvent || !pHook || !pNet) {
         printf("FAIL missing exports\n");
         return 1;
     }
@@ -154,6 +155,14 @@ int main(int argc, char** argv) {
         hook("pollnow");
         st = hook("pollnow");
         check(field(st, "linked") == 1, "connected");
+        // the key both modules share: connected or disconnected in the other one
+        hook("token ");
+        check(field(hook("key"), "linked") == 1, "connected in Bingo: connected here too");
+        const std::string keyFile = data + "bingo.dat", away = data + "bingo.away";
+        MoveFileA(keyFile.c_str(), away.c_str());
+        check(field(hook("key"), "linked") == 0, "disconnected there: here too");
+        MoveFileA(away.c_str(), keyFile.c_str());
+        check(field(hook("key"), "linked") == 1, "and back");
         // the running map
         st = hook("pump");
         check(field(st, "known") == 1 && strField(st, "line") == "Open, 412 points" && field(st, "marked") == 0, "the map's status: " + st);
@@ -220,6 +229,40 @@ int main(int argc, char** argv) {
         check(field(hook("state"), "upload") == 0, "TM Horizon gone: only the hint");
         chost::bridgeStateValue = HORIZON_BRIDGE_CONNECTED;
         chost::bridgeHandler = nullptr;
+        // the settings page: with and without TM Horizon, every state of the TMX Upload module, before and after signing in
+        const auto settings = [&](int times) {
+            for (int i = 0; i < times; i++) {
+                ImGui::NewFrame();
+                ImGui::SetNextWindowSize(ImVec2(1200, 800));
+                ImGui::Begin("100% TMX settings", nullptr, ImGuiWindowFlags_NoSavedSettings);
+                pDrawMenu();
+                ImGui::End();
+                ImGui::Render();
+                chost::endFrame();
+            }
+        };
+        settings(2);
+        for (const char* m : {"module -1", "module 0", "module 2", "module 1 0", "module 1 1", "module 1 5", "module 1 25"}) {
+            hook(m);
+            settings(2);
+            frame("map", 2);
+        }
+        hook("module 0");
+        check(field(hook("state"), "module") == 0, "the page alone never switches the upload module on");
+        hook("module -9");
+        // messages can be switched off
+        fakesite::state().here.clear();
+        fakesite::state().open = 1;
+        mapLoaded(uid);
+        hook("pump");
+        hook("tell 0");
+        const size_t quiet = chost::toasts.size();
+        fakesite::state().here = {"riolu"};
+        fakesite::state().open = 0;
+        hook("again");
+        check(chost::toasts.size() == quiet && field(hook("state"), "also") == 1, "messages off: nothing pops up");
+        hook("tell 3");
+        menu();
         // a server
         size_t before = fakesite::state().requests.size();
         mapLoaded(uid, HORIZON_MODE_NET);

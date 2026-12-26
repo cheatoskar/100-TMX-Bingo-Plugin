@@ -12,5 +12,6 @@ void setTokenFolder(const std::string& folderUtf8);
 std::string loadToken();
 bool saveToken(const std::string& token);
 void forgetToken();
+bool tokenStored(); // the file is there
 
 } // namespace bingo

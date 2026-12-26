@@ -64,4 +64,9 @@ void forgetToken() {
     if (!p.empty()) DeleteFileW(widen(p).c_str());
 }
 
+bool tokenStored() {
+    const std::string p = path();
+    return !p.empty() && GetFileAttributesW(widen(p).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
 } // namespace bingo

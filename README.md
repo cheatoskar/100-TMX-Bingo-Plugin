@@ -127,7 +127,9 @@ Nothing else is touched: no registry, no game folder, no startup entry.
 ## Connecting
 
 There's no browser in TrackMania, so the mod shows a short code and you approve
-it on the website instead.
+it on the website instead. You do this once per PC. (The Horizon Client modules
+100% TMX and Bingo share a connection of their own, see
+[below](#original-sunrise-and-nations-eswc).)
 
 ![The Connection page, connected](images/ConnectionModalIngsame.png)
 
@@ -155,8 +157,9 @@ replay for one of its maps), then it shows up in the game by itself:
 2. Finish it, upload the replay to TMX (see [below](#uploading-replays)).
 3. The site finds the replay on its own. **Verify replay** makes it look at once.
 
-Private boards with your own rules, teams and friends are no longer part of this
-mod. They move into a bingo mod of their own.
+Boards with your own rules, teams and friends are no longer part of this mod.
+They are in the
+[Trackmania Bingo Plugin](https://github.com/cheatoskar/trackmania-bingo).
 
 ## The 100% TMX panel
 
@@ -166,7 +169,9 @@ exclusion list. If someone finishes it while you're driving, you'll see that
 too.
 
 With **Share what I am playing** on, the website marks the map as being played,
-so two people don't grind the same map by accident.
+so two people don't grind the same map by accident. Only maps that are still
+unfinished on TMX are listed there: on a finished map, or one of Nadeo's own
+tracks such as A01, nobody sees you.
 
 ## Original, Sunrise and Nations ESWC
 
@@ -177,11 +182,27 @@ else is on it, the weekly bingo card. Its source and packages are in
 [horizon/](horizon/docs.md). The double pack also has the
 [Legacy Randomizer](https://github.com/cheatoskar/legacy-randomizer).
 
+1. Press **Insert** in the game and open **100% TMX**.
+2. Tab **Map**, **Connect**, and enter the code on
+   [100tmx.com/link](https://100tmx.com/link). The module **Bingo** is connected
+   with it, in all five games.
+3. Tab **Settings**: the window with the map's status, the messages (somebody
+   joins you, somebody finishes the map before you) and the autosave upload.
+
 ## Uploading replays
 
 TMX has no upload API, so the mod can't upload on its own. It hands your
 autosaved replays to a program that is signed in to TMX as you, and never sees
 that login. When the replay is up, "Replay uploaded" pops up over the game.
+
+| | TM Horizon | Browser extension |
+|---|---|---|
+| What it is | my launcher for the old games | an add-on for your browser |
+| Has to be open | the launcher | the browser |
+| Works with this mod | yes | yes |
+| Works with the Horizon Client module | yes, **Settings > TM Horizon** | yes, **Settings > Browser extension** |
+
+One of the two is enough.
 
 Switch on **F9 → Connection → Upload replays automatically**, then use one of:
 
