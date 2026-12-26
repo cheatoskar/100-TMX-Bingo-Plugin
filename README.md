@@ -222,10 +222,7 @@ version newer than 0.5.10 to connect without a question): switch on
 
    ![The extension's box on TMX's upload page](images/Step2.png)
 
-4. The **100% TMX** panel asks whether to allow the browser. Press **Allow**;
-   it's remembered.
-
-   ![Allowing the browser in the 100% TMX panel](images/Step3.png)
+4. That's all: the extension connects by itself.
 
 Replay autosaving has to be on in TrackMania's settings. The game only saves a
 run that beats your own best on that map, which is also all TMX accepts.

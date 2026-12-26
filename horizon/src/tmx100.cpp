@@ -111,12 +111,11 @@ enum UploadState { kUploadUnknown = 0, kUploadOff, kUploadOn }; // unknown: TM H
 int g_upload = kUploadUnknown;
 uint64_t g_uploadAt = 0;
 int g_uploadSerial = 0; // answers to older requests do not count
-bool g_uploadAsk = false, g_uploadBusy = false;
+bool g_uploadBusy = false;
 // ---- the TMX Upload module, which the browser extension talks to (and TM Horizon too)
 typedef int(__cdecl* SwitchPluginFn)(const char* id, int on);                 // host 0.4.7
 typedef int(__cdecl* ShowWidgetFn)(const char* plugin, const char* key, int on); // host 0.4.7
 typedef uint32_t(HORIZON_CALL* UploadStateFn)(void);
-typedef void(HORIZON_CALL* UploadAnswerFn)(int32_t allow);
 SwitchPluginFn g_switchPlugin = nullptr;
 ShowWidgetFn g_showWidget = nullptr;
 int g_fakeModule = -9;      // tests: the module's state instead of the host's
@@ -958,9 +957,6 @@ uint32_t uploaderBits() {
     const auto f = reinterpret_cast<UploadStateFn>(uploadExport("TmxUpload_State"));
     return f ? f() : 0;
 }
-void answerUploader(bool allow) {
-    if (const auto f = reinterpret_cast<UploadAnswerFn>(uploadExport("TmxUpload_Answer"))) f(allow ? 1 : 0);
-}
 // A button at the right end of the open row.
 bool rowButton(const ck::Look& L, const char* label, float width, bool primary = false, float right = 0.0f) {
     const float h = ImGui::GetFrameHeight();
@@ -976,39 +972,28 @@ void drawUpload(const ck::Look& L) {
     const bool there = bridgeThere();
     if (!there) g_upload = kUploadUnknown;
     else if (!g_uploadAt || tickMs() - g_uploadAt > kUploadLookMs) askUpload(false);
-    if (!there || g_upload == kUploadOn) g_uploadAsk = false;
     const char* st = !there ? "Not running"
                      : g_upload == kUploadOn ? "Uploads this game's new autosaves"
-                     : g_upload == kUploadOff ? (g_uploadAsk ? "Upload new autosaves with your TMX account?" : "Connected, upload is off")
+                     : g_upload == kUploadOff ? "Connected, upload is off"
                                               : "Connected";
-    ck::rowBegin(g_host, "TM Horizon", "Uploads new autosaves to TMX by itself.", st);
+    ck::rowBegin(g_host, "TM Horizon", "Uploads new autosaves with your TMX account.", st);
     if (there && g_upload == kUploadOff) {
         ImGui::BeginDisabled(g_uploadBusy);
-        if (!g_uploadAsk) {
-            if (rowButton(L, "Activate", 100.0f * s, true)) g_uploadAsk = true;
-        } else {
-            if (rowButton(L, "Yes", 60.0f * s, true, 68.0f * s)) askUpload(true);
-            if (rowButton(L, "No", 60.0f * s)) g_uploadAsk = false;
-        }
+        if (rowButton(L, "Activate", 100.0f * s, true)) askUpload(true);
         ImGui::EndDisabled();
     }
     ck::rowEnd(g_host);
     // the browser extension
     const int mod = uploadModule();
     const uint32_t bits = mod == 1 ? uploaderBits() : 0;
-    const bool asks = (bits & 8u) && (bits & 16u);
     st = mod < 0 ? "Needs the TMX Upload module"
          : mod == 0 ? "Off"
          : mod == 2 ? "Starting..."
-         : asks ? "Wants to upload your replays"
          : (bits & 4u) ? "Connected"
          : (bits & 1u) ? "Waiting for the browser" : "Not available, see TMX Upload";
     ck::rowBegin(g_host, "Browser extension", "The TMX extension from 100tmx.com, without TM Horizon. Needs a browser signed in to TMX.", st);
     if (mod == 0) {
         if (rowButton(L, "Activate", 100.0f * s, true)) uploadModule(1);
-    } else if (asks) {
-        if (rowButton(L, "Allow", 60.0f * s, true, 68.0f * s)) answerUploader(true);
-        if (rowButton(L, "No", 60.0f * s)) answerUploader(false);
     } else if (mod == 1) {
         if (rowButton(L, "Off", 60.0f * s)) uploadModule(0);
     }
@@ -1160,9 +1145,45 @@ void HORIZON_CALL drawWidget(void*) {
     if (!g_enabled || !g_host) return;
     const HorizonImGuiFrame frame(g_host); // draws into a video's frame too
     const ck::Palette pal = ck::palette(g_host);
-    ImGui::Dummy(ImVec2(190.0f * S(), 0));
-    if (!linked()) ck::hint(pal, "100tmx.com: not connected");
-    else statusLines(pal);
+    const ck::Look L = ck::look(g_host);
+    const float s = S(), fs = ImGui::GetFontSize(), small = fs * 0.88f, w = 210.0f * s;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* body = ck::font(L, ck::kFontBody);
+    // the state as a word in its colour, the points on the right, then the map and who finished it
+    std::string head = "100% TMX", right, line;
+    ImVec4 tone = pal.muted;
+    const tmx100::Status& st = g_status;
+    if (!linked()) line = "Not connected";
+    else if (g_uid.empty()) line = "No map";
+    else if (g_statusUid != g_uid) line = !bingo::uidOk(g_uid) ? "Not on TMX" : g_statusErr.empty() ? "Asking 100tmx.com..." : g_statusErr;
+    else if (!st.onExchange || !st.known || st.open < 0 || (st.open == 1 && st.excluded)) line = tmx100::statusLine(st).text;
+    else if (st.open == 1) {
+        head = "Open";
+        tone = pal.ok;
+        if (st.score > 0) right = std::to_string(st.score) + (st.score == 1 ? " point" : " points");
+        line = g_finishMs > 0 ? "Finished in " + ck::fmtTime(g_finishMs) + ", upload it" : "Nobody has finished it";
+    } else {
+        head = "Finished";
+        tone = pal.text;
+        right = st.finishedAt;
+        line = st.finishedBy.empty() ? std::string() : "by " + st.finishedBy;
+    }
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const float titleH = ck::drawWidgetTitle(L, dl, p0, w, head.c_str(), fs * 1.25f, ck::u32(st.open == 1 && head == "Open" ? pal.ok : pal.text));
+    if (!right.empty()) {
+        const ImVec2 ts = ck::textSize(body, small, right);
+        ck::text(dl, body, small, ImVec2(p0.x + w - ts.x, p0.y + std::max(0.0f, (fs * 1.25f - ts.y) * 0.5f)), ck::u32(pal.muted), right);
+    }
+    float y = p0.y + titleH + 2.0f * s;
+    const auto put = [&](const std::string& t, float size, const ImVec4& c) {
+        if (t.empty()) return;
+        ck::text(dl, body, size, ImVec2(p0.x, y), ck::u32(c), fitText(body, size, t, w));
+        y += size * 1.3f;
+    };
+    if (!g_uid.empty()) put(g_mapName, fs, pal.text);
+    put(line, small, head == "Open" && g_finishMs > 0 ? pal.ok : pal.muted);
+    if (linked() && !g_uid.empty() && g_statusUid == g_uid && g_showOthers) put(tmx100::alsoLine(st), small, pal.warn);
+    ImGui::Dummy(ImVec2(w, y - p0.y));
 }
 
 // ---------------------------------------------------------------- lifetime
@@ -1192,7 +1213,7 @@ void resetState() {
     g_upload = kUploadUnknown;
     g_uploadAt = 0;
     g_uploadSerial++;
-    g_uploadAsk = g_uploadBusy = false;
+    g_uploadBusy = false;
     clearOnline();
     releaseAllTextures();
 }
@@ -1311,7 +1332,7 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonPlugin_Init(const HorizonHostApi* hos
     d.draw = &drawWidget;
     d.default_x = 0.88f;
     d.default_y = 0.30f;
-    d.default_bg = 55;
+    d.default_bg = 80;
     host->register_panel(host->plugin, &d);
     host->log(host->plugin, HORIZON_LOG_INFO, "---- 100%% TMX %s start (%s, 100tmx.com: %s) ----", kVersion, tmx::siteHost(g_gameSite).c_str(), linked() ? "connected" : "not connected");
     return 0;
@@ -1445,9 +1466,8 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonClient_TestHook(const char* cmd, char
         play(g_board.tiles[static_cast<size_t>(n)].site, g_board.tiles[static_cast<size_t>(n)].t);
     } else if (c == "check") {
         checkTile(n);
-    } else if (c == "activate") { // 0 the question, 1 yes
-        g_uploadAsk = true;
-        if (n) askUpload(true);
+    } else if (c == "activate") {
+        askUpload(true);
     } else if (c == "module") { // the TMX Upload module: its state, then TmxUpload_State's bits
         g_fakeModule = n;
         const size_t q = arg.find(' ');

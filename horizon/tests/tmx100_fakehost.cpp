@@ -237,12 +237,10 @@ int main(int argc, char** argv) {
         chost::bridgeCalls.clear();
         frame("map", 30);
         check(field(hook("state"), "upload") == 1 && chost::bridgeCalls.size() == 1 && chost::bridgeCalls[0].path == std::string("/v1/upload/state?site=") + g.site, "upload off: looked at once");
-        hook("activate 0");
+        check(enables == 0, "looking switches nothing on");
+        hook("activate");
         frame("map", 3);
-        check(enables == 0, "Activate asks first");
-        hook("activate 1");
-        frame("map", 3);
-        check(enables == 1 && field(hook("state"), "upload") == 2, "yes switches it on");
+        check(enables == 1 && field(hook("state"), "upload") == 2, "Activate switches it on");
         chost::bridgeStateValue = HORIZON_BRIDGE_SEARCHING;
         frame("map", 3);
         check(field(hook("state"), "upload") == 0, "TM Horizon gone: only the hint");
@@ -261,7 +259,7 @@ int main(int argc, char** argv) {
             }
         };
         settings(2);
-        for (const char* m : {"module -1", "module 0", "module 2", "module 1 0", "module 1 1", "module 1 5", "module 1 25"}) {
+        for (const char* m : {"module -1", "module 0", "module 2", "module 1 0", "module 1 1", "module 1 5"}) {
             hook(m);
             settings(2);
             frame("map", 2);

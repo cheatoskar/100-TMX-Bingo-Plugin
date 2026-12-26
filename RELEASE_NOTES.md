@@ -14,7 +14,7 @@ The 100% TMX project status right inside **TrackMania Nations & United Forever**
 - Private bingo boards moved out, into a bingo mod of their own.
 - **Three themes**, as in my other mods: Stadium (new default), Exchange and Classic, the look you know. Pick one under **Settings**.
 - **"Replay uploaded" pops up over the game**, also with the panels hidden.
-- **TM Horizon can upload your replays** without the browser extension, and connects without a question. Switch on **Connection → Upload replays automatically**.
+- **TM Horizon can upload your replays** without the browser extension, and connects without a question. So does the browser extension now. Switch on **Connection → Upload replays automatically**.
 - Map status, marks, the TMX top 10 and the replay upload work as before.
 
 ---

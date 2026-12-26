@@ -11,7 +11,7 @@ Plugin id `tmx100`, version 0.1.0. ESWC, Sunrise, Original, TMNF and TMUF, onlin
 - After a finish on an open map the widget says so, and **Upload** opens the map's upload page on TMX. The plugin uploads nothing itself; the TM Horizon launcher can do that with autosaves.
 - **Autosave upload** (tab Settings, also below the map): the project counts replays on TMX, and there are two ways to get the autosaves there. One is enough.
   - *TM Horizon*: the page says whether the launcher uploads the autosaves of this game. If not, **Activate** switches it on after a question, for this game only and only for replays from then on. Off again: the [TMX Upload](https://github.com/cheatoskar/horizon-client/blob/main/docs/plugins/tmx-upload.md) plugin in the game, or TM Horizon. Needs a TM Horizon with `/v1/upload/enable` ([client-bridge.md](https://github.com/cheatoskar/horizon-client/blob/main/docs/client-bridge.md)); with an older one the page only says "Connected".
-  - *Browser extension* ([TMX Universal Track Downloader](https://github.com/cheatoskar/TMX-Downloader)): **Activate** switches the TMX Upload module on, which the extension talks to. The page says when it waits, asks (**Allow**) or is connected.
+  - *Browser extension* ([TMX Universal Track Downloader](https://github.com/cheatoskar/TMX-Downloader)): **Activate** switches the TMX Upload module on, which the extension talks to. It connects by itself; the page says when it waits and when it is connected.
 
 ## Settings
 

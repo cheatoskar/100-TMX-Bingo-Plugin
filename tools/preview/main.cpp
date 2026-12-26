@@ -3,7 +3,7 @@
 //
 //   tmx_preview <scene> <out.png> [WxH] [click X Y]...
 //
-// Scenes: panel, panel-compact, panel-pairing, panel-menus, playing, bingo,
+// Scenes: panel, panel-compact, panel-menus, playing, bingo,
 // connection, settings, status, about. `click X Y` (repeatable) clicks there
 // first, `1920x1080` sets the size. Map pictures are fetched from TMX like in the game,
 // so it needs the network; it waits for them before taking the picture.
@@ -28,10 +28,6 @@
 #include "textures.h"
 
 #pragma comment(lib, "d3d9.lib")
-
-namespace tmx::bridge {
-extern bool g_previewPairing;
-}
 
 namespace {
 
@@ -157,9 +153,10 @@ void fillState(const std::string& scene) {
 
     s.toast = "Replay uploaded to TMX.";
     s.toastUntil = 1e12;
-    s.popup = "Replay uploaded";
+    // a long one: the box has to wrap it
+    s.popup = "Not faster than your own record on TMX, so it was not uploaded";
     s.popupMap = "[PL] Paradise Lost";
-    s.popupKind = State::News::Good;
+    s.popupKind = State::News::Bad;
     s.popupUntil = 1e12;
     s.bingoToast = "Tile 3 taken by Kestrel";
     s.bingoToastUntil = 1e12;
@@ -228,7 +225,6 @@ int main(int argc, char** argv) {
   }
 
   fillState(scene);
-  bridge::g_previewPairing = scene == "panel-pairing";
   config().overlay = true;
   config().panelImages = scene != "panel-compact";
   static const char* const kPages[] = {"playing", "bingo", "connection", "settings", "status", "about"};

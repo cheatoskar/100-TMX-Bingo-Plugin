@@ -72,13 +72,14 @@ int main(int argc, char** argv) {
   check(bridge::status().port != 0, "listens");
 
   const std::string launcher = "X-TMX-Client: tm-horizon\r\n";
-  check(has(ask("POST /v1/pair", ""), "pending") && bridge::status().pairing, "an unknown program: the player is asked");
-  bridge::refusePairing();
-  check(has(ask("POST /v1/pair", launcher + "Origin: https://evil.example\r\n"), "pending"), "a browser posing as TM Horizon: asked too");
-  bridge::refusePairing();
+  // Nobody is asked. A web page gets nothing, also when it poses as TM Horizon.
+  check(!has(ask("POST /v1/pair", "Origin: https://evil.example\r\n"), "\"key\""), "a web page gets no key");
+  check(!has(ask("POST /v1/pair", "Origin: null\r\n"), "\"key\""), "nor does one without a name");
+  check(!has(ask("POST /v1/pair", launcher + "Origin: https://evil.example\r\n"), "\"key\""), "nor one posing as TM Horizon");
+  check(has(ask("POST /v1/pair", "Origin: chrome-extension://abcdefghijklmnop\r\n"), "\"key\""), "the browser extension gets the key at once");
   const std::string answer = ask("POST /v1/pair", launcher);
   const std::string key = config().bridgeKey;
-  check(!key.empty() && has(answer, key) && !bridge::status().pairing, "TM Horizon gets the key without a question");
+  check(!key.empty() && has(answer, key), "so does TM Horizon");
   check(has(ask("GET /v1/next?wait=0", "X-TMX-Key: wrong\r\n"), " 401"), "a wrong key gets nothing");
   const std::string header = "X-TMX-Key: " + key + "\r\n";
   check(has(ask("GET /v1/next?wait=0", header), "\"upload\":null"), "nothing to upload yet");

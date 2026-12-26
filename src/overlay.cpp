@@ -1026,34 +1026,6 @@ void drawRun(const State& state, const char* id, bool canClick) {
   ImGui::PopID();
 }
 
-// A browser asking to be let in. At the top of both windows and not behind
-// anything, because the person who needs to answer it is looking at the game,
-// and a question they cannot find is a question that never gets answered.
-void drawPairing(const char* id, bool canClick) {
-  if (!bridge::status().pairing) return;
-  ImGui::PushID(id);
-  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(kMine.x, kMine.y, kMine.z, 0.14f));
-  ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, rounded(8.0f));
-  ImGui::BeginChild("pairing", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
-                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-  ImGui::TextColored(kMine, "Pairing request");
-  muted("The browser extension wants to upload your replays to TMX.");
-  if (canClick) {
-    if (button("Allow", Tone::Good)) bridge::approvePairing();
-    // Apart, not side by side: the two answers to this question should never
-    // be one slip of the mouse from each other.
-    ImGui::SameLine(0.0f, 24.0f * g_scale);
-    if (button("Deny")) bridge::refusePairing();
-  } else {
-    ImGui::TextColored(g_muted, "Press %s to respond", keyName(config().toggleKey).c_str());
-  }
-  ImGui::EndChild();
-  ImGui::PopStyleVar();
-  ImGui::PopStyleColor();
-  ImGui::Spacing();
-  ImGui::PopID();
-}
-
 // The line that fades: the answer to the last thing the player pressed.
 void drawToast(const std::string& text, double until) {
   if (text.empty()) return;
@@ -1084,16 +1056,25 @@ void drawPopup(const State& state) {
   const ImVec4 colour = state.popupKind == State::News::Good ? kOpen : state.popupKind == State::News::Bad ? kWarn : g_accentHi;
   const float margin = 24.0f * g_scale;
   ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - margin, margin), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-  ImGui::SetNextWindowSizeConstraints(ImVec2(240.0f * g_scale, 0.0f), ImVec2(420.0f * g_scale, FLT_MAX));
+  // The size is worked out here: the automatic one kept a narrow, much too
+  // tall box and cut the title off.
+  const float room = 400.0f * g_scale, padX = 16.0f * g_scale, padY = 10.0f * g_scale;
+  ImGui::PushFont(g_fontTitle);
+  const ImVec2 title = ImGui::CalcTextSize(state.popup.c_str(), nullptr, false, room);
+  ImGui::PopFont();
+  const ImVec2 map = state.popupMap.empty() ? ImVec2(0, 0) : ImGui::CalcTextSize(state.popupMap.c_str(), nullptr, false, room);
+  const float gap = state.popupMap.empty() ? 0.0f : ImGui::GetStyle().ItemSpacing.y;
+  ImGui::SetNextWindowSize(ImVec2(std::max(208.0f * g_scale, std::max(title.x, map.x)) + padX * 2.0f + 1.0f, title.y + gap + map.y + padY * 2.0f),
+                           ImGuiCond_Always);
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f * g_scale, 10.0f * g_scale));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, padY));
   if (ImGui::Begin("##tmx-popup", nullptr,
                    ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
-                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                       ImGuiWindowFlags_NoSavedSettings |
                        ImGuiWindowFlags_NoFocusOnAppearing)) {
     const ImVec2 p = ImGui::GetWindowPos();
     ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + 4.0f * g_scale, p.y + ImGui::GetWindowHeight()), col(colour));
-    ImGui::PushTextWrapPos(400.0f * g_scale);
+    ImGui::PushTextWrapPos(padX + room);
     ImGui::PushFont(g_fontTitle);
     ImGui::TextColored(colour, "%s", state.popup.c_str());
     ImGui::PopFont();
@@ -1495,17 +1476,15 @@ void drawPanel(const State& state) {
 
   ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 6.0f * g_scale);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f * g_scale, 10.0f * g_scale));
-  // A pairing request or a linking code is shown even on a hidden panel: it
-  // is the one place either appears, and a question nobody can see is one
-  // the browser waits on forever.
-  const bool visible = c.overlay || bridge::status().pairing || state.linking;
+  // A linking code is shown even on a hidden panel: it is the one place it
+  // appears.
+  const bool visible = c.overlay || state.linking;
   if (!visible) {
     // Hidden: nothing drawn, but the Bingo panel below still knows where this
     // one would be, so it starts beside it rather than on top of nothing.
   } else if (ImGui::Begin("100% TMX###tmx-panel", nullptr, panelFlags(canClick))) {
     ImGui::SetWindowFontScale(scale);
     drawPanelHeader(state, "100% TMX", g_accentHi, std::string(), canClick, true, &c.overlay, &c.overlayMin);
-    drawPairing("panel-pairing", canClick);
 
     // A newer release, said where it is seen - until "Later", after which only
     // the menu still mentions that version.
@@ -1830,8 +1809,8 @@ void drawConnectionPage(const State& state) {
     // right under it.
     bool bridgeOn = config().bridge;
     if (switchRow("Upload replays automatically", &bridgeOn)) bridge::setEnabled(bridgeOn);
-    muted("TM Horizon or the 100%% TMX browser extension uploads your new personal bests with your TMX login. The mod "
-          "never sees it.");
+    muted("TM Horizon or the 100%% TMX browser extension uploads your new personal bests with your TMX login. They "
+          "connect by themselves, the mod never sees the login.");
     if (config().bridge) {
       const bridge::Status bridgeState = bridge::status();
       if (!bridgeState.running) {
@@ -1840,12 +1819,6 @@ void drawConnectionPage(const State& state) {
         ImGui::TextColored(kOpen, "Listening on 127.0.0.1:%d - connected", bridgeState.port);
       } else {
         ImGui::TextColored(g_muted, "Listening on 127.0.0.1:%d - waiting for TM Horizon or the extension", bridgeState.port);
-      }
-      // The key itself is not printed: it is a secret from the other programs
-      // on this machine, and a streamed screen is one of them.
-      if (button("Copy pairing key")) {
-        ImGui::SetClipboardText(config().copy(config().bridgeKey).c_str());
-        toastHere("Key copied - paste it into the extension.");
       }
       if (bridgeState.queued > 0) {
         ImGui::TextColored(kMine, "%d replay%s waiting", bridgeState.queued,
@@ -2219,7 +2192,6 @@ void drawMenuHeader(const State& state) {
     ImGui::TextColored(kWarn, "This TrackMania build is not recognised (build %s).", state.buildKey.c_str());
   }
   ImGui::Spacing();
-  drawPairing("menu-pairing", true);
 }
 
 void drawNavigation(const State& state) {

@@ -48,17 +48,13 @@ void once(const char*, const char* format, ...) {
 }  // namespace log
 
 namespace bridge {
-bool g_previewPairing = false;
 Status status() {
   Status out;
   out.running = true;
   out.port = 47615;
   out.paired = true;
-  out.pairing = g_previewPairing;
   return out;
 }
-void approvePairing() {}
-void refusePairing() {}
 void setEnabled(bool) {}
 }  // namespace bridge
 
