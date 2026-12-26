@@ -220,7 +220,7 @@ std::string playBlock() {
     return "";
 }
 bool canLeaveRace() {
-    if (!g_host || g_forever || !g_host->return_to_menu) return false;
+    if (!g_host || !g_host->return_to_menu) return false;
     if (g_host->is_online && g_host->is_online()) return false;
     const int st = g_host->get_game_state ? g_host->get_game_state() : HORIZON_STATE_UNKNOWN;
     if (st != HORIZON_STATE_SOLO_RACE && st != HORIZON_STATE_END_RACE) return false;
@@ -249,7 +249,7 @@ void download(const std::string& site, const Track& t, bool later) {
     send(g_net, p, apiJob(tmx::gbxUrl(site, t.id), tmx::kMaxMapBytes));
 }
 
-// Play now, out of the running solo race (not on Forever), or as soon as the player is in the main menu.
+// Play now, out of the running solo race, or as soon as the player is in the main menu.
 void play(const std::string& site, const Track& t) {
     if (!playable(site)) {
         setMsg("Not a map for this game", 2);
@@ -352,6 +352,8 @@ void handlePlayLink(const Pending& p, const tmx::NetResult& res) {
     setMsg(err.empty() || st < 300 ? std::string("No play link from TMX") : err, 2);
 }
 
+uint64_t g_menuSince = 0;
+constexpr uint64_t kMenuSettleMs = 600;
 void pumpStart() {
     if (g_start.frames > 0 && --g_start.frames == 0) runStart();
     if (!g_later.active || !g_later.ready) return;
@@ -361,6 +363,8 @@ void pumpStart() {
         logf(HORIZON_LOG_INFO, "leaving the race for the next map -> %d", r);
         setMsg(r == HORIZON_OK ? "Leaving the race..." : "Leave the race first", r == HORIZON_OK ? 0 : 2);
     }
+    if (!playBlock().empty()) g_menuSince = tickMs();
+    if (g_forever && g_later.left && tickMs() - g_menuSince < kMenuSettleMs) return; // the menu opens first
     if (!g_mapBusy && g_start.frames == 0 && playBlock().empty()) {
         const Later l = g_later;
         g_later = Later();
