@@ -1279,7 +1279,7 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonPlugin_Init(const HorizonHostApi* hos
     }
     g_enabled = true;
     begin();
-    host->subscribe(host->plugin, HORIZON_EVENT_BIT(HORIZON_EVENT_MAP_LOADED) | HORIZON_EVENT_BIT(HORIZON_EVENT_FINISH) | HORIZON_EVENT_BIT(HORIZON_EVENT_MENU_ENTERED));
+    host->subscribe(host->plugin, HORIZON_EVENT_BIT(HORIZON_EVENT_MAP_LOADED) | HORIZON_EVENT_BIT(HORIZON_EVENT_GAME_STATE) | HORIZON_EVENT_BIT(HORIZON_EVENT_RACE_START) | HORIZON_EVENT_BIT(HORIZON_EVENT_FINISH) | HORIZON_EVENT_BIT(HORIZON_EVENT_MENU_ENTERED));
 
     HorizonPanelDef d = {};
     d.size = sizeof(d);
@@ -1345,10 +1345,16 @@ HORIZON_EXPORT void HORIZON_CALL HorizonPlugin_SetEnabled(int32_t enabled) {
 HORIZON_EXPORT void HORIZON_CALL HorizonPlugin_OnEvent(const HorizonEvent* e) {
     if (!e || !g_host) return;
     switch (e->type) {
-    case HORIZON_EVENT_MAP_LOADED: {
-        const bool mine = e->play_mode == HORIZON_MODE_SOLO && !e->is_online && e->map && e->map->uid;
-        if (!mine || g_uid != e->map->uid) leaveMap();
-        if (!mine) break;
+    case HORIZON_EVENT_MAP_LOADED:
+    case HORIZON_EVENT_GAME_STATE:
+    case HORIZON_EVENT_RACE_START: {
+        // TMNF/TMUF load the map before there is a race: only the next game state says that it is a solo run
+        const bool load = e->type == HORIZON_EVENT_MAP_LOADED;
+        const bool solo = e->type == HORIZON_EVENT_GAME_STATE ? e->game_state == HORIZON_STATE_SOLO_RACE : e->play_mode == HORIZON_MODE_SOLO;
+        const bool mine = solo && !e->is_online && e->map && e->map->uid && *e->map->uid;
+        if (load && (!mine || g_uid != e->map->uid)) leaveMap();
+        if (!mine || (!load && g_uid == e->map->uid)) break;
+        if (!load) leaveMap();
         g_uid = e->map->uid;
         g_mapName = ck::stripCodes(e->map->name ? e->map->name : "");
         g_finishMs = -1;

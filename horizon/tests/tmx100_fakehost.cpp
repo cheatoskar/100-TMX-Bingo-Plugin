@@ -172,6 +172,25 @@ int main(int argc, char** argv) {
         check(fakesite::count("now-playing") == asked, "asked once, not every frame");
         frame("map", 2);
         frame("status", 2);
+        // TMNF/TMUF: the map comes while the game still loads, the race a moment later
+        const auto loading = [&](int state) {
+            mapLoaded(uid, HORIZON_MODE_UNKNOWN);
+            HorizonEvent e = chost::event(HORIZON_EVENT_GAME_STATE);
+            static HorizonMapInfo mi;
+            static std::string u;
+            u = uid;
+            mi = chost::mapInfo("Test map", u.c_str(), 20000);
+            e.map = &mi;
+            e.game_state = static_cast<uint32_t>(state);
+            chost::gameState = state;
+            pEvent(&e);
+            return strField(hook("state"), "map");
+        };
+        check(loading(HORIZON_STATE_REPLAY).empty(), "a replay's map is not mine");
+        check(loading(HORIZON_STATE_SOLO_RACE) == uid, "a map picked in the game's menu is known once the race is there");
+        menu();
+        mapLoaded(uid);
+        hook("pump");
         // somebody comes
         const size_t toasts = chost::toasts.size();
         fakesite::state().here = {"riolu"};

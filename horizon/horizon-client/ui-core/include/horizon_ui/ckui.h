@@ -1013,13 +1013,18 @@ inline float rowHeight(const HorizonHostApi* h, bool status) {
     (void)status; // every row has the same height, with or without a status line
     return frame + 12.0f * s;
 }
-// The "i" mark after a label; the tooltip comes with the hover.
+// The "i" mark after a label; the tooltip comes with the hover. Drawn from whole pixels: as a letter of this size
+// (7 or 8 px) the font's thin "i" was gone and only the ring stayed.
 inline void infoMark(const Palette& p, ImDrawList* dl, ImVec2 c, float r, bool hot) {
-    dl->AddCircle(c, r, u32(p.muted, hot ? 1.0f : 0.7f), 20, 1.2f);
-    const float f = r * 1.25f;
-    ImFont* fo = ImGui::GetFont();
-    const ImVec2 sz = fo->CalcTextSizeA(f, 1e9f, 0.0f, "i");
-    dl->AddText(fo, f, ImVec2(c.x - sz.x * 0.5f, c.y - sz.y * 0.5f), u32(p.muted, hot ? 1.0f : 0.85f), "i");
+    const auto whole = [](float v) { return static_cast<float>(static_cast<int>(v + 0.5f)); }; // screen coordinates, never below 0
+    const float w = r < 5.0f ? 1.0f : whole(r * 0.3f);
+    const float x = whole(c.x - w * 0.5f), y = whole(c.y);
+    const ImVec2 m(x + w * 0.5f, y);
+    const ImU32 ink = u32(hot ? p.text : p.text2);
+    dl->AddCircle(m, r, u32(hot ? p.text : p.muted, hot ? 1.0f : 0.8f), 24, 1.2f);
+    const float top = y - whole(r * 0.15f), gap = w > 1.0f ? whole(w * 0.5f) : 1.0f;
+    dl->AddRectFilled(ImVec2(x, top - gap - w), ImVec2(x + w, top - gap), ink);
+    dl->AddRectFilled(ImVec2(x, top), ImVec2(x + w, y + whole(r * 0.6f)), ink);
 }
 inline void tipBoxScaled(float scale, const char* tip) {
     ImGui::BeginTooltip();
