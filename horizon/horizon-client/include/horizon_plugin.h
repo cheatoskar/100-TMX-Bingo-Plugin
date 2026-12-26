@@ -188,6 +188,10 @@ typedef enum HorizonEventType {
                                       own), and it shows the game's state at that moment, not one counted in real time
                                       (video_frame() tells a video frame and its clock). Older hosts ignore it */
 #define HORIZON_PANEL_VIDEO_ON 0x200u /* ABI minor 13, with VIDEO: "Show in videos" starts on (a player's own choice stays) */
+#define HORIZON_PANEL_CLICKS 0x400u /* host 0.4.7+, with HUD: the widget has something to click while driving. Moving the mouse
+                                       onto it shows Horizon's pointer, and its clicks stay away from the game; with the
+                                       mouse resting there for 3 s the pointer goes again. Not with "Click-through" on.
+                                       Older hosts ignore the bit: it is clicked with the menu open */
 #define HORIZON_PANEL_OWN_TABS 0x20u /* ABI minor 9: the plugin draws its own navigation between its pages (e.g. round
                                         icon tabs). Set on any panel of the plugin: in Stadium the host then draws no
                                         tab strip on the plugin's page, only the panel picked last (select_panel,

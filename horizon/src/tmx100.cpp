@@ -29,6 +29,7 @@
 #include "horizon_imgui.h"
 #include "horizon_plugin.h"
 #include "ckui.h"
+#include "widgethead.h"
 #include "common/json.h"
 #include "bingo_logic.h"
 #include "tmx100_logic.h"
@@ -61,6 +62,8 @@ std::vector<std::string> g_sites;
 tmx::Net g_net;     // the exchanges
 tmx::Net g_siteNet; // 100tmx.com (requests at least 2.1 s apart, the site asks for 2 s)
 std::string g_thumbDir;
+uint64_t g_icon = 0; // the module's picture, for the widget
+bool g_iconTried = false;
 bool g_openLinks = true; // off in tests
 
 enum Kind { kThumb, kMap, kPlayLink, kSendLink, kDevice, kPoll, kBoards, kBoard, kCheck, kStatus, kRelease };
@@ -634,6 +637,10 @@ void syncKey() {
 void pump() {
     if (!g_host || !g_enabled) return;
     syncKey();
+    if (!g_iconTried) {
+        g_iconTried = true;
+        g_icon = widgethead::loadIcon(g_host, &g_iconTried);
+    }
     for (tmx::Net* net : {&g_net, &g_siteNet}) {
         tmx::NetResult res;
         while (net->poll(res)) {
@@ -1149,39 +1156,32 @@ void HORIZON_CALL drawWidget(void*) {
     const float s = S(), fs = ImGui::GetFontSize(), small = fs * 0.88f, w = 210.0f * s;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* body = ck::font(L, ck::kFontBody);
-    // the state as a word in its colour, the points on the right, then the map and who finished it
-    std::string head = "100% TMX", right, line;
-    ImVec4 tone = pal.muted;
+    // the module, on the right open or finished; below the map and who finished it
+    std::string state, line;
     const tmx100::Status& st = g_status;
     if (!linked()) line = "Not connected";
     else if (g_uid.empty()) line = "No map";
     else if (g_statusUid != g_uid) line = !bingo::uidOk(g_uid) ? "Not on TMX" : g_statusErr.empty() ? "Asking 100tmx.com..." : g_statusErr;
     else if (!st.onExchange || !st.known || st.open < 0 || (st.open == 1 && st.excluded)) line = tmx100::statusLine(st).text;
     else if (st.open == 1) {
-        head = "Open";
-        tone = pal.ok;
-        if (st.score > 0) right = std::to_string(st.score) + (st.score == 1 ? " point" : " points");
-        line = g_finishMs > 0 ? "Finished in " + ck::fmtTime(g_finishMs) + ", upload it" : "Nobody has finished it";
+        state = "Open";
+        line = g_finishMs > 0 ? "Finished in " + ck::fmtTime(g_finishMs) + ", upload it" : "Not finished yet";
+        if (g_finishMs <= 0 && st.score > 0) line += ", " + std::to_string(st.score) + (st.score == 1 ? " point" : " points");
     } else {
-        head = "Finished";
-        tone = pal.text;
-        right = st.finishedAt;
+        state = "Finished";
         line = st.finishedBy.empty() ? std::string() : "by " + st.finishedBy;
+        if (!st.finishedAt.empty()) line += (line.empty() ? "" : ", ") + st.finishedAt;
     }
+    widgethead::draw(L, 1.0f, g_icon, "100% TMX", w, state, ck::u32(state == "Open" ? pal.ok : pal.muted), true);
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
-    const float titleH = ck::drawWidgetTitle(L, dl, p0, w, head.c_str(), fs * 1.25f, ck::u32(st.open == 1 && head == "Open" ? pal.ok : pal.text));
-    if (!right.empty()) {
-        const ImVec2 ts = ck::textSize(body, small, right);
-        ck::text(dl, body, small, ImVec2(p0.x + w - ts.x, p0.y + std::max(0.0f, (fs * 1.25f - ts.y) * 0.5f)), ck::u32(pal.muted), right);
-    }
-    float y = p0.y + titleH + 2.0f * s;
+    float y = p0.y;
     const auto put = [&](const std::string& t, float size, const ImVec4& c) {
         if (t.empty()) return;
         ck::text(dl, body, size, ImVec2(p0.x, y), ck::u32(c), fitText(body, size, t, w));
         y += size * 1.3f;
     };
     if (!g_uid.empty()) put(g_mapName, fs, pal.text);
-    put(line, small, head == "Open" && g_finishMs > 0 ? pal.ok : pal.muted);
+    put(line, small, state == "Open" && g_finishMs > 0 ? pal.ok : pal.muted);
     if (linked() && !g_uid.empty() && g_statusUid == g_uid && g_showOthers) put(tmx100::alsoLine(st), small, pal.warn);
     ImGui::Dummy(ImVec2(w, y - p0.y));
 }
@@ -1190,6 +1190,9 @@ void HORIZON_CALL drawWidget(void*) {
 void releaseAllTextures() {
     std::vector<Thumb> all;
     g_thumbs.clear(&all);
+    if (g_icon) releaseTex(g_icon);
+    g_icon = 0;
+    g_iconTried = false;
     for (const Thumb& t : all) releaseTex(t.tex);
     for (uint64_t t : g_deferred) releaseTex(t);
     g_deferred.clear();
@@ -1332,7 +1335,7 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonPlugin_Init(const HorizonHostApi* hos
     d.draw = &drawWidget;
     d.default_x = 0.88f;
     d.default_y = 0.30f;
-    d.default_bg = 80;
+    d.default_bg = 100;
     host->register_panel(host->plugin, &d);
     host->log(host->plugin, HORIZON_LOG_INFO, "---- 100%% TMX %s start (%s, 100tmx.com: %s) ----", kVersion, tmx::siteHost(g_gameSite).c_str(), linked() ? "connected" : "not connected");
     return 0;
