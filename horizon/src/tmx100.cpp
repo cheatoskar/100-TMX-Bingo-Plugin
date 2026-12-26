@@ -1272,7 +1272,8 @@ HORIZON_EXPORT int32_t HORIZON_CALL HorizonPlugin_Init(const HorizonHostApi* hos
     tmx::pruneCache(g_thumbDir, kThumbCacheFiles);
     resetState();
     g_uid.clear();
-    if (const HMODULE h = GetModuleHandleW(L"host.dll")) {
+    HMODULE h = nullptr; // the client itself: host.dll in the old games, HorizonHost.dll in the ModLoader
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(host->notify), &h) && h) {
         g_switchPlugin = reinterpret_cast<SwitchPluginFn>(GetProcAddress(h, "HorizonHost_SwitchPlugin"));
         g_showWidget = reinterpret_cast<ShowWidgetFn>(GetProcAddress(h, "HorizonHost_ShowWidget"));
     }
