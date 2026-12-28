@@ -182,12 +182,16 @@ else is on it, the weekly bingo card. Its source and packages are in
 [horizon/](horizon/docs.md). The double pack also has the
 [Legacy Randomizer](https://github.com/cheatoskar/legacy-randomizer).
 
+![The weekly bingo in the Horizon Client plugin](images/horizon-weekly.jpg)
+
 1. Press **Insert** in the game and open **100% TMX**.
 2. Tab **Map**, **Connect**, and enter the code on
    [100tmx.com/link](https://100tmx.com/link). The module **Bingo** is connected
    with it, in all five games.
 3. Tab **Settings**: the window with the map's status, the messages (somebody
    joins you, somebody finishes the map before you) and the autosave upload.
+
+   ![The Settings tab: map window, messages, autosave upload and the connection](images/horizon-settings.jpg)
 
 ## Uploading replays
 
