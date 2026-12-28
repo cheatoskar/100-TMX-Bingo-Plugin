@@ -1,4 +1,4 @@
-100 TMX Bingo Plugin - overlay for TrackMania Nations / United Forever
+100% TMX - overlay for TrackMania Nations / United Forever
 https://100tmx.com  -  https://github.com/cheatoskar/100-TMX-Bingo-Plugin
 
 ======================================================================
@@ -17,12 +17,12 @@ INSTALL - with automatic updates (recommended)
   3. Add this line under "servers:" (two spaces in front, like the
      lines already there) and save:
        - 'https://cheatoskar.github.io/100-TMX-Bingo-Plugin/modloader/'
-  4. Start the ModLoader, tick "100 TMX Bingo Plugin", start the game.
+  4. Start the ModLoader, tick "100% TMX", start the game.
 
 INSTALL - the easy way
   1. Unzip this whole zip (right-click it, "Extract All...").
   2. Run 100TMX-Installer.exe from the unzipped folder.
-  3. Open the ModLoader, tick "100 TMX Bingo Plugin", start the game.
+  3. Open the ModLoader, tick "100% TMX", start the game.
 
 INSTALL - by hand, no .exe
   1. Unzip this zip.
@@ -30,12 +30,12 @@ INSTALL - by hand, no .exe
        %LOCALAPPDATA%\TMLoader\database\TmForever\products
   3. Copy the folder "100% TMX + Bingo" from the zip into it.
      If it is already there, let Windows merge the folders.
-  4. Open the ModLoader, tick "100 TMX Bingo Plugin", start the game.
+  4. Open the ModLoader, tick "100% TMX", start the game.
 
 FIRST START
   Press F9 in game -> Connection -> Connect, and approve the code on
   the website that opens (sign in with Discord).
-  Then pick a bingo board on the Bingo tab.
+  The panel then shows the status of every map you load.
 
 UNINSTALL
   Run  100TMX-Installer.exe /uninstall
@@ -66,12 +66,12 @@ INSTALLIEREN - mit automatischen Updates (empfohlen)
   3. Diese Zeile unter "servers:" einfügen (zwei Leerzeichen davor,
      wie bei den Zeilen dort) und speichern:
        - 'https://cheatoskar.github.io/100-TMX-Bingo-Plugin/modloader/'
-  4. ModLoader starten, "100 TMX Bingo Plugin" anhaken, Spiel starten.
+  4. ModLoader starten, "100% TMX" anhaken, Spiel starten.
 
 INSTALLIEREN - der einfache Weg
   1. Die ganze ZIP entpacken (Rechtsklick, "Alle extrahieren...").
   2. 100TMX-Installer.exe aus dem entpackten Ordner starten.
-  3. ModLoader öffnen, "100 TMX Bingo Plugin" anhaken, Spiel starten.
+  3. ModLoader öffnen, "100% TMX" anhaken, Spiel starten.
 
 INSTALLIEREN - von Hand, ohne .exe
   1. Die ZIP entpacken.
@@ -79,12 +79,12 @@ INSTALLIEREN - von Hand, ohne .exe
        %LOCALAPPDATA%\TMLoader\database\TmForever\products
   3. Den Ordner "100% TMX + Bingo" aus der ZIP dort hineinkopieren.
      Falls er schon existiert, die Ordner zusammenführen lassen.
-  4. ModLoader öffnen, "100 TMX Bingo Plugin" anhaken, Spiel starten.
+  4. ModLoader öffnen, "100% TMX" anhaken, Spiel starten.
 
 ERSTER START
   Im Spiel F9 -> Connection -> Connect drücken und den Code auf der
   Webseite bestätigen, die sich öffnet (Anmeldung mit Discord).
-  Danach im Bingo-Tab ein Board auswählen.
+  Danach zeigt das Panel zu jeder geladenen Map den Stand.
 
 DEINSTALLIEREN
   100TMX-Installer.exe /uninstall  ausführen

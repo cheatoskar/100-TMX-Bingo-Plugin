@@ -315,7 +315,7 @@ void checkUpdate() {
     const std::string page = data.str("html_url");
     info.url = page.rfind("https://github.com/", 0) == 0 ? page
                                                           : std::string("https://github.com/") + kRepository + "/releases";
-    // The notes open with "## 100 TMX Bingo Plugin 1.1.0 - what it is about";
+    // The notes open with "## 100% TMX 1.2.0 - what it is about";
     // that line is the summary. The rest is Markdown for a web page.
     const std::string body = data.str("body");
     const size_t start = body.find_first_not_of("#\r\n ");
@@ -429,6 +429,8 @@ void applyMapAnswer(const Json& data, const std::string& uid) {
     for (const Json& o : others->array) alsoHere.push_back({o.str("name"), o.str("since")});
   }
 
+  // The weekly board only: private boards are played with the Bingo mod.
+  const std::string weekly = shared().read().selectedBoard;
   std::vector<BoardHit> hits;
   const Json* boards = data.child("boards");
   if (boards && boards->type == Json::Type::Array) {
@@ -439,8 +441,6 @@ void applyMapAnswer(const Json& data, const std::string& uid) {
       hit.myTeam = b.integer("myTeam");
       hit.title = b.str("title");
       hit.idx = b.integer("idx");
-      const std::string how = b.str("verify", "board");
-      hit.selfReported = how == "trust" || how == "game";
       const Json* holder = b.child("holder");
       if (holder && !holder->isNull()) {
         hit.held = true;
@@ -451,7 +451,7 @@ void applyMapAnswer(const Json& data, const std::string& uid) {
         hit.holderTeamName = holder->str("teamName");
         hit.holderColor = parseColor(holder->str("color"));
       }
-      hits.push_back(hit);
+      if (hit.boardId == weekly) hits.push_back(hit);
     }
   }
 
@@ -553,12 +553,23 @@ void loadBoards() {
       // 0 on an ordinary board, so a picker that ignores this still reads right.
       summary.teams = b.integer("teams");
       summary.myTeam = b.integer("myTeam");
-      boards.push_back(summary);
+      if (summary.kind == "weekly") boards.push_back(summary);
     }
   }
 
-  shared().write([&](State& s) { s.boards = boards; });
-  note("boards up to date");
+  // The running weekly board is the one shown; it changes by itself every week.
+  const std::string weekly = boards.empty() ? std::string() : boards.front().id;
+  const bool changed = config().copy(config().board) != weekly;
+  if (changed) config().edit([&](Config& c) { c.board = weekly; });
+  shared().write([&](State& s) {
+    s.boards = boards;
+    s.selectedBoard = weekly;
+    if (changed) {
+      s.board = BoardView();
+      s.hits.clear();
+    }
+  });
+  note("weekly board up to date");
 }
 
 void loadBoard(const std::string& id) {
@@ -590,10 +601,6 @@ void loadBoard(const std::string& id) {
     view.teamSize = b->integer("teamSize");
     view.myTeam = b->integer("myTeam");
     view.teamAssign = b->str("teamAssign");
-    // Missing on a site older than this mod, and "board" is what every board
-    // was before the setting existed - so the strict reading is the default and
-    // no time is ever offered by accident.
-    view.verify = b->str("verify", "board");
   }
 
   const Json* tiles = data.child("tiles");
@@ -708,20 +715,12 @@ void loadBoard(const std::string& id) {
 
 /**
  * Take a tile.
- *
- * `timeMs` is only ever sent on a self-reported board, and the site is what
- * enforces that - it ignores the field everywhere else. A time measured by the
- * game is self-reported however it was measured, exactly like a map claim, so
- * this is not a shortcut around the strict rule: it is the same arrangement
- * that board already advertises, one keypress instead of an alt-tab.
  */
-void check(const std::string& board, int idx, int timeMs = 0) {
+void check(const std::string& board, int idx) {
   if (config().token.empty()) return;
 
   std::string body = "{\"action\":\"check\",\"board\":" + Json::quote(board) +
-                     ",\"idx\":" + std::to_string(idx);
-  if (timeMs > 0) body += ",\"time\":" + std::to_string(timeMs);
-  body += "}";
+                     ",\"idx\":" + std::to_string(idx) + "}";
   Response res = post(url("/api/game/bingo"), body, config().token);
   if (!res.ok) {
     log::line("worker: tile %d on board %s - the site could not be reached (%s)", idx, board.c_str(), res.error.c_str());
@@ -761,7 +760,7 @@ void check(const std::string& board, int idx, int timeMs = 0) {
     else if (reason == "too-slow") {
       // On a self-reported board the same refusal means something else: either
       // somebody holds it and you sent no time, or yours was not faster.
-      bingoToast(timeMs > 0 ? "Not faster than the tile's holder." : "Somebody holds that tile - give a time to take it.");
+      bingoToast("Not faster than the tile's holder.");
     }
     else if (reason == "before-board") {
       bingoToast("That replay predates the board. TMX will not take a slower one, so this board needs its setting changed on the website.");
@@ -793,62 +792,6 @@ void play(const std::string& playUrl) {
 
   ShellExecuteA(nullptr, "open", res.location.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
   toast("Sent to the game.");
-}
-
-/**
- * Put a finished time on whichever tile this map is, if any.
- *
- * Two callers, and the difference between them is only *when* they are sure
- * the run finished: immediately, because TrackMania wrote a replay, or a
- * moment later, because the clock restarted from zero. What happens next is
- * identical, so it lives here rather than in two places that could drift.
- *
- * Only ever a self-reported board - a tile anywhere else is taken by a replay
- * on TMX that the site goes and reads, and a number measured here is not
- * that. And only a time that would actually take the tile: the site refuses a
- * slower one, so sending it would generate a refusal and nothing else.
- */
-void submitToTiles(int timeMs) {
-  State view = shared().read();
-  bool submitted = false;
-
-  // 1. Tiles the site named when this map was reported.
-  for (const BoardHit& hit : view.hits) {
-    if (!hit.selfReported) {
-      log::line("worker: tile %d on board %s is not self-reported (needs TMX replay)", hit.idx,
-                hit.boardId.c_str());
-      continue;
-    }
-    const bool wouldTake = !hit.held || hit.holderTime <= 100 || timeMs < hit.holderTime;
-    if (!wouldTake) {
-      log::line("worker: tile %d not taken (already held with %d ms, my time %d ms)", hit.idx, hit.holderTime,
-                timeMs);
-      continue;
-    }
-    log::line("worker: AUTO-SUBMITTING tile %d on board %s with time %d ms!", hit.idx, hit.boardId.c_str(), timeMs);
-    check(hit.boardId, hit.idx, timeMs);
-    submitted = true;
-    break;  // one tile per finish; the same map is rarely on two boards
-  }
-
-  // 2. Fallback: the board the panel is showing, in case the report did not
-  //    name it.
-  if (!submitted && view.board.loaded && !view.board.id.empty() &&
-      view.board.selfReported() && !view.board.closed() && view.map.trackId > 0) {
-    for (const Tile& t : view.board.tiles) {
-      if (t.trackId != view.map.trackId) continue;
-      const bool wouldTake = !t.held || t.holderTime <= 100 || timeMs < t.holderTime;
-      if (wouldTake) {
-        log::line("worker: AUTO-SUBMITTING (active board fallback) tile %d on board %s with time %d ms!", t.idx,
-                  view.board.id.c_str(), timeMs);
-        check(view.board.id, t.idx, timeMs);
-      } else {
-        log::line("worker: active board tile %d not taken (held with %d ms, my time %d ms)", t.idx, t.holderTime,
-                  timeMs);
-      }
-      break;
-    }
-  }
 }
 
 /**
@@ -925,14 +868,6 @@ void loop() {
   std::string lastUid;
   double lastReport = 0;
   double lastOpenCheck = 0;
-  // The last finish already sent, as uid + time: the results screen holds the
-  // same Race.Time for as long as it is up, so without this one finish would
-  // be submitted four times a second.
-  std::string lastAutoSubmit;
-  // uid:time of every finish already put on a tile, whichever path proved it.
-  // The game's own flag fires at the line, the replay a second later and the
-  // clock reset on retry - three proofs of one run must be one submission.
-  std::string lastSubmittedFinish;
   // Was the current freeze a finish? Asked once a second for ten seconds -
   // the replay appears as the results screen does - and then left alone.
   // Shared by the panel and by auto-submit so they can never disagree.
@@ -995,12 +930,6 @@ void loop() {
           loadBoards();
           if (!config().board.empty()) loadBoard(config().board);
           break;
-        case Command::Kind::SelectBoard:
-          config().edit([&](Config& c) { c.board = command.text; });
-          shared().write([&](State& s) { s.selectedBoard = command.text; });
-          loadBoard(command.text);
-          lastBoardRefresh = nowSeconds();
-          break;
         case Command::Kind::Play:
           play(command.text);
           break;
@@ -1017,7 +946,7 @@ void loop() {
           }
           break;
         case Command::Kind::Check:
-          check(command.text, command.number, command.time);
+          check(command.text, command.number);
           break;
         case Command::Kind::ReportNow:
           lastUid.clear();  // force the next pass to report
@@ -1169,72 +1098,10 @@ void loop() {
       }
     }
 
-    // ------------------------------------------------- finishing a tile
-    //
-    // Off unless the player asked for it, and then only on a board that checks
-    // nothing against TMX anyway. Everywhere else a tile is taken by a replay
-    // the site goes and reads, and a time measured here is not that - it is
-    // self-reported however it was measured, exactly like a map claim.
-    //
-    // Guarded three ways beyond the setting: the run has to have finished on a
-    // map that is actually a tile of a board the player is in, it has to be a
-    // time that would take the tile (the site refuses a slower one anyway, so
-    // sending it would only generate a refusal), and each finish counts once -
-    // `Race.Time` keeps reading the same value for as long as the results
-    // screen is up, which would otherwise be a request every 250 ms.
-    if (linked && config().autoSubmitSelfReported && snap.state == game::RaceState::Finished &&
-        snap.raceTimeMs >= 1000) {
-      const std::string finishKey = snap.uid + ":" + std::to_string(snap.raceTimeMs);
-
-      // The replay TrackMania wrote is the proof, worked out above. A pause
-      // produces none, so it can never get this far. A finish that misses the
-      // player's own record produces none either - that one is caught by the
-      // clock restarting, further down.
-      if (proofSeen && finishKey != lastAutoSubmit && finishKey != lastSubmittedFinish) {
-        lastAutoSubmit = finishKey;
-        lastSubmittedFinish = finishKey;
-        log::line("worker: finish %d ms on map %s (replay written) - checking board tiles", snap.raceTimeMs,
-                  snap.uid.c_str());
-        submitToTiles(snap.raceTimeMs);
-      }
-    } else if (snap.state != game::RaceState::Finished) {
-      lastAutoSubmit.clear();
-    }
-
-    // The game's own finish: race_state went 1 -> 2 on the verified player
-    // object, at the moment the line was crossed. Needs no replay and no
-    // retry, and a pause cannot produce it - the field stays at 1.
-    //
-    // Taken from a queue, not from the latest reading, so a finish that came
-    // and went while this loop was waiting on the website is still here.
+    // The game's own finishes are read for the panel; nothing sends them.
     game::FinishEvent fin;
     while (game::popFinish(&fin)) {
-      if (!linked || !config().autoSubmitSelfReported || fin.ms < 1000) continue;
-      const std::string key = fin.uid + ":" + std::to_string(fin.ms);
-      if (key == lastSubmittedFinish) continue;
-      // The tiles this checks are the current map's: a finish on a map the
-      // player has already left would be offered to the wrong one.
-      if (fin.uid != snap.uid) {
-        log::line("worker: finish %d ms on %s arrived after leaving that map - not submitted", fin.ms,
-                  fin.uid.c_str());
-        continue;
-      }
-      lastSubmittedFinish = key;
-      log::line("worker: game finish (%s) %d ms on map %s - checking board tiles", fin.how, fin.ms,
-                fin.uid.c_str());
-      submitToTiles(fin.ms);
     }
-
-    // There used to be a second, retrospective path here: no replay written,
-    // but the clock restarted from zero afterwards, which was taken to mean
-    // the stop had been a finish. It is also exactly what Escape followed by
-    // Restart looks like - the everyday move of somebody grinding a map - and
-    // it put the moment they paused on a bingo tile as a time nobody drove.
-    // A restart cannot tell the two apart, so it no longer submits anything.
-    // The two proofs a pause cannot produce are above: the game's own finish
-    // flag, and a replay of this map written after the clock stopped. Where
-    // neither arrives, the button on the results screen takes the tile.
-    // `confirmedFinishMs` still tells the panel what happened.
 
     // ------------------------------------------------- the replay bridge
     //
@@ -1269,9 +1136,7 @@ void loop() {
         // other map a run that is not a record simply has nothing to upload,
         // and saying so after every one would be noise.
         bool wanted = view.map.open == 1 && view.map.excluded != 1;
-        for (const BoardHit& hit : view.hits) {
-          if (!hit.selfReported) wanted = true;
-        }
+        if (!view.hits.empty()) wanted = true;
         const bool offered = !view.map.site.empty() && view.map.trackId > 0 &&
                              bridge::offerFinish(view.map.site, view.map.trackId, view.map.name, snap.uid,
                                                  snap.raceTimeMs);

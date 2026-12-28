@@ -78,20 +78,6 @@ std::thread g_thread;
 std::string g_lastResult;
 unsigned long long g_counter = 0;
 
-/** A browser is asking to be let in, and when it asked. */
-std::atomic<bool> g_pairAsked{false};
-std::atomic<bool> g_pairApproved{false};
-std::atomic<double> g_pairAskedAt{0};
-
-/**
- * How long an unanswered request to connect stands.
- *
- * Long enough to alt-tab back into the game and find the button, short enough
- * that a prompt nobody answered is not still sitting there an hour later
- * waiting to be clicked by accident.
- */
-constexpr double kPairWindowSeconds = 180;
-
 double nowSeconds() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -313,38 +299,41 @@ void toast(const std::string& text, double seconds = 12.0) {
   });
 }
 
+void popup(const std::string& text, const std::string& map, State::News kind, double seconds) {
+  shared().write([&](State& s) {
+    s.popup = text;
+    s.popupMap = map;
+    s.popupKind = kind;
+    s.popupUntil = nowSeconds() + seconds;
+  });
+}
+
 // -------------------------------------------------------------- one client
 
 std::string handleRequest(const std::string& method,
                           const std::string& path,
                           const std::string& query,
                           const std::string& key,
+                          bool launcher,
+                          bool webPage,
                           const std::string& body) {
-  // Two requests take no key, because they are how a browser comes to have
-  // one. Neither gives anything away: the first says a mod is here, the second
-  // asks a question that only the player, in the game, can answer yes to.
+  // Two requests take no key, because they are how a program comes to have
+  // one: the first says a mod is here, the second asks for the key.
   if (method == "GET" && path == "/v1/ping") {
     return jsonResponse(200, std::string("{\"ok\":true,\"mod\":") + Json::quote(TMX_VERSION_A) + "}");
   }
 
+  // Nobody is asked: this server only runs once the player has switched the
+  // upload on, and that is the answer. TM Horizon and the browser extension
+  // get the key; a web page does not (webPage: see the caller).
   if (method == "POST" && path == "/v1/pair") {
-    if (g_pairApproved.exchange(false)) {
-      g_pairAsked = false;
-      log::line("bridge: handed the key to a browser that was allowed in");
-      return jsonResponse(200, std::string("{\"ok\":true,\"key\":") + Json::quote(config().copy(config().bridgeKey)) +
-                                   "}");
-    }
-    const bool fresh = !g_pairAsked.exchange(true);
-    g_pairAskedAt = nowSeconds();
-    if (fresh) {
-      log::line("bridge: a browser is asking to connect");
-      toast("A browser wants to connect - allow it in the mod window (F9).", 30.0);
-    }
-    return jsonResponse(200, "{\"ok\":false,\"status\":\"pending\"}");
+    if (webPage) return jsonResponse(403, "{\"ok\":false,\"error\":\"not for web pages\"}");
+    log::line("bridge: %s is connected", launcher ? "TM Horizon" : "the browser extension");
+    return jsonResponse(200, std::string("{\"ok\":true,\"key\":") + Json::quote(config().copy(config().bridgeKey)) + "}");
   }
 
   if (key.empty() || key != config().copy(config().bridgeKey)) {
-    return jsonResponse(401, "{\"ok\":false,\"error\":\"pair this browser with the key the mod shows\"}");
+    return jsonResponse(401, "{\"ok\":false,\"error\":\"connect first: POST /v1/pair\"}");
   }
   g_paired = true;
 
@@ -423,6 +412,9 @@ std::string handleRequest(const std::string& method,
       g_lastResult = what;
     }
     toast(what);
+    // switched off by the player in TM Horizon: nothing to report over the game
+    if (ok || what.find(" is off in TM Horizon") == std::string::npos)
+      popup(ok ? "Replay uploaded" : what, done.mapName, ok ? State::News::Good : State::News::Bad, 7.0);
     log::line("bridge: %s (%s)", what.c_str(), done.fileName.c_str());
     return jsonResponse(200, "{\"ok\":true}");
   }
@@ -464,6 +456,8 @@ void serve(SOCKET client) {
     // The two headers this speaks: the key, and how much body to wait for.
     std::string key;
     std::string host;
+    bool horizon = false;  // the launcher says so in a header no web page can send here
+    std::string origin;    // a browser names the asking page on every POST, an extension itself
     size_t contentLength = 0;
     size_t at = head.find("\r\n");
     while (at != std::string::npos) {
@@ -477,6 +471,8 @@ void serve(SOCKET client) {
         for (char& c : name) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
         if (name == "x-tmx-key") key = value;
         else if (name == "host") host = value;
+        else if (name == "x-tmx-client") horizon = value == "tm-horizon";
+        else if (name == "origin") origin = value;
         else if (name == "content-length") contentLength = static_cast<size_t>(atoi(value.c_str()));
       }
       at = end;
@@ -497,13 +493,14 @@ void serve(SOCKET client) {
     // browser tab - and could then read the answers, the pairing key among
     // them, because to the browser it is the page's own origin. Such a request
     // still carries the page's domain in Host, which is what gives it away.
-    // (Origin is not checked: whether the extension asks from its background
-    // or from a content script on a TMX page is its business, and a plain page
-    // that is not rebound cannot read anything we answer.)
+    // Any other page is told apart by its Origin: the extension asks from its
+    // background and names itself there.
     const bool localHost = host.rfind("127.0.0.1:", 0) == 0 || host.rfind("localhost:", 0) == 0 ||
                            host == "127.0.0.1" || host == "localhost";
+    const bool extension = origin.rfind("chrome-extension://", 0) == 0 || origin.rfind("moz-extension://", 0) == 0 ||
+                           origin.rfind("safari-web-extension://", 0) == 0;
     const std::string answer =
-        localHost ? handleRequest(method, path, query, key, body)
+        localHost ? handleRequest(method, path, query, key, horizon && origin.empty(), !origin.empty() && !extension, body)
                   : jsonResponse(403, "{\"ok\":false,\"error\":\"only the extension may talk to the mod\"}");
     if (!localHost) log::once("bridge-refused", "bridge: refused a request for host '%s'", host.c_str());
     size_t sent = 0;
@@ -625,38 +622,14 @@ void setEnabled(bool on) {
 }
 
 Status status() {
-  // A request nobody answered lapses here rather than in a timer of its own:
-  // this is called every frame the window is open, which is exactly when it
-  // matters whether the prompt is still live.
-  if (g_pairAsked && nowSeconds() - g_pairAskedAt > kPairWindowSeconds) {
-    g_pairAsked = false;
-    g_pairApproved = false;
-  }
-
   Status out;
   out.running = g_running;
   out.port = g_port;
   out.paired = g_paired;
-  out.pairing = g_pairAsked;
   std::lock_guard<std::mutex> guard(g_lock);
   out.queued = static_cast<int>(g_queue.size());
   out.lastResult = g_lastResult;
   return out;
-}
-
-void approvePairing() {
-  if (config().copy(config().bridgeKey).empty()) {
-    config().edit([](Config& c) { c.bridgeKey = randomKey(); });
-  }
-  g_pairApproved = true;
-  log::line("bridge: pairing allowed - waiting for the browser to collect the key");
-  toast("Allowed. The browser picks the key up within a couple of seconds.", 10.0);
-}
-
-void refusePairing() {
-  g_pairAsked = false;
-  g_pairApproved = false;
-  log::line("bridge: pairing refused");
 }
 
 bool sawFreshReplay(const std::string& uid, unsigned long long notBefore) {
@@ -701,8 +674,8 @@ bool offerFinish(const std::string& site, int trackId, const std::string& mapNam
 
   log::line("bridge: queued %s for upload (%s, %s)", found.name.c_str(), site.c_str(),
             found.verified ? "uid confirmed" : "uid not confirmed");
-  toast(g_paired ? "Uploading your replay through the browser..."
-                 : "Replay ready - open a TMX tab with the extension to upload it.");
+  toast(g_paired ? "Uploading your replay..." : "Replay ready - start TM Horizon, or open a TMX tab with the extension.");
+  if (g_paired) popup("Uploading replay...", pending.mapName, State::News::Busy, 20.0);
   return true;
 }
 

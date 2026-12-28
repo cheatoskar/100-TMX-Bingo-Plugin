@@ -199,13 +199,13 @@ void Config::load() {
       }
     } else if (section == "mod") {
       if (key == "share") shareWhatIAmPlaying = asBool(value, shareWhatIAmPlaying);
-      else if (key == "auto_submit") autoSubmitSelfReported = asBool(value, autoSubmitSelfReported);
       else if (key == "overlay") overlay = asBool(value, overlay);
       else if (key == "bingo_panel") bingoPanel = asBool(value, bingoPanel);
       else if (key == "panel_minimized") overlayMin = asBool(value, overlayMin);
       else if (key == "bingo_minimized") bingoMin = asBool(value, bingoMin);
       else if (key == "corner") overlayCorner = asInt(value, overlayCorner, 0, 1);
       else if (key == "scale") overlayScale = asFloat(value, overlayScale, 0.7f, 1.8f);
+      else if (key == "theme") theme = asInt(value, theme, 0, 2);
       else if (key == "alpha") overlayAlpha = asFloat(value, overlayAlpha, 0.2f, 1.0f);
       else if (key == "w") overlayW = asFloat(value, overlayW, 0.0f, 4000.0f);
       else if (key == "h") overlayH = asFloat(value, overlayH, 0.0f, 4000.0f);
@@ -326,7 +326,6 @@ void Config::save() const {
          << "token = " << sealToken(token) << "\n\n"
          << "[mod]\n"
          << "share = " << (shareWhatIAmPlaying ? "true" : "false") << "\n"
-         << "auto_submit = " << (autoSubmitSelfReported ? "true" : "false") << "\n"
          << "overlay = " << (overlay ? "true" : "false") << "\n"
          << "bingo_panel = " << (bingoPanel ? "true" : "false") << "\n"
          << "panel_minimized = " << (overlayMin ? "true" : "false") << "\n"
@@ -334,6 +333,7 @@ void Config::save() const {
          << "corner = " << overlayCorner << "\n"
          << "scale = " << overlayScale << "\n"
          << "alpha = " << overlayAlpha << "\n"
+         << "theme = " << theme << "\n"
          << "x = " << overlayX << "\n"
          << "y = " << overlayY << "\n"
          << "w = " << overlayW << "\n"

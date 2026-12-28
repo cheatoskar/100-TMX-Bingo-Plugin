@@ -1,16 +1,21 @@
-## 100 TMX Bingo Plugin 1.1.1
+## 100% TMX 1.2.0
 
-Bingo boards from [100tmx.com](https://100tmx.com) and the 100% TMX project status, right inside **TrackMania Nations & United Forever**.
+The 100% TMX project status right inside **TrackMania Nations & United Forever**.
 
-![The 100% TMX and Bingo panels next to the menu, in game](https://raw.githubusercontent.com/cheatoskar/100-TMX-Bingo-Plugin/{{TAG}}/images/cover.jpg)
+![The 100% TMX panel next to the menu, in game](https://raw.githubusercontent.com/cheatoskar/100-TMX-Bingo-Plugin/{{TAG}}/images/cover.jpg)
 
 ---
 
 ### What's new
 
-**New name.** The mod is now called **100 TMX Bingo Plugin** in the ModLoader and the installer. Nothing else changes: your settings, your ticked profiles and the updates stay as they are, because the mod's folder keeps its old name (`100% TMX + Bingo`).
+**The mod is now about the 100% TMX project only**, and is called **100% TMX** in the ModLoader. Your settings, your ticked profiles and the updates stay as they are.
 
-The new look, the panels you can arrange, the TMX top 10 and the update notice came with [1.1.0](https://github.com/cheatoskar/100-TMX-Bingo-Plugin/releases/tag/v1.1.0).
+- The weekly bingo board of 100tmx.com is still here, shows up by itself and starts its maps.
+- Private bingo boards moved out, into a bingo mod of their own.
+- **Three themes**, as in my other mods: Stadium (new default), Exchange and Classic, the look you know. Pick one under **Settings**.
+- **"Replay uploaded" pops up over the game**, also with the panels hidden.
+- **TM Horizon can upload your replays** without the browser extension, and connects without a question. So does the browser extension now. Switch on **Connection → Upload replays automatically**.
+- Map status, marks, the TMX top 10 and the replay upload work as before.
 
 ---
 
@@ -22,7 +27,7 @@ The new look, the panels you can arrange, the TMX top 10 and the update notice c
   - 'https://cheatoskar.github.io/100-TMX-Bingo-Plugin/modloader/'
 ```
 
-Then tick *100 TMX Bingo Plugin* in your profile. New versions arrive on their own from then on.
+Then tick *100% TMX* in your profile. New versions arrive on their own from then on.
 
 **With the installer:** download `100TMX.zip`, extract it and run `100TMX-Installer.exe` (or copy the folder by hand, see `README.txt`).
 

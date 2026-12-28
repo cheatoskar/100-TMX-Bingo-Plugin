@@ -75,6 +75,7 @@ add_library(tmx_mod SHARED
 
 target_include_directories(tmx_mod PRIVATE
   src
+  third_party/horizon-ui
   ${imgui_SOURCE_DIR}
   ${stb_SOURCE_DIR}
 )
@@ -157,7 +158,13 @@ if(TMX_BUILD_PREVIEW)
     ${imgui_SOURCE_DIR}/backends/imgui_impl_dx9.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
   )
-  target_include_directories(tmx_preview PRIVATE src ${imgui_SOURCE_DIR} ${stb_SOURCE_DIR} "${CMAKE_CURRENT_BINARY_DIR}")
+  target_include_directories(tmx_preview PRIVATE src third_party/horizon-ui ${imgui_SOURCE_DIR} ${stb_SOURCE_DIR} "${CMAKE_CURRENT_BINARY_DIR}")
   target_compile_definitions(tmx_preview PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
   target_compile_options(tmx_preview PRIVATE /W4 /EHsc /permissive-)
+
+  # The replay hand-over, spoken to over its real socket. See tools/preview/bridge_test.cpp.
+  add_executable(tmx_bridge_test tools/preview/bridge_test.cpp src/bridge.cpp)
+  target_include_directories(tmx_bridge_test PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}")
+  target_compile_definitions(tmx_bridge_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(tmx_bridge_test PRIVATE /W4 /EHsc /permissive-)
 endif()

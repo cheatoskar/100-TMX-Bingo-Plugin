@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ModLoader (TMLoader) update server for 100 TMX Bingo Plugin (product folder "100% TMX + Bingo").
+"""ModLoader (TMLoader) update server for 100% TMX (product folder "100% TMX + Bingo").
 
 A ModLoader server is a folder URL whose index.json lists products and their versions
 (format of https://fullspeed.mooo.com/modloader/index.json, api 1). For every version the
@@ -34,7 +34,7 @@ import zipfile
 
 REPO = "cheatoskar/100-TMX-Bingo-Plugin"
 PRODUCT = "100% TMX + Bingo"  # the product folder name; install-modloader.ps1 uses the same folder
-DISPLAY_NAME = "100 TMX Bingo Plugin"  # the name the ModLoader shows (the folder keeps the old name, so updates keep arriving)
+DISPLAY_NAME = "100% TMX"  # the name the ModLoader shows (the folder keeps the old name, so updates keep arriving)
 ASSET = "100TMX-ModLoader-server.zip"  # not 100TMX-ModLoader.zip: v0.9.5 carries one with a folder inside
 FILES = "files"  # <index folder>/files/<version>/100TMX-ModLoader-server.zip
 DLL = "100TMX.dll"
@@ -136,7 +136,7 @@ def semver_key(version):
 def release_changes(body):
     """The part of a release body that says what changed, for people who don't download by hand.
 
-    The body is RELEASE_NOTES.md (a '## 100 TMX Bingo Plugin x.y.z' title, a paragraph or a
+    The body is RELEASE_NOTES.md (a '## 100% TMX x.y.z' title, a paragraph or a
     '### Download' section on installing by hand, '### ...' sections), then the hash table
     ('### SHA-256') and GitHub's generated '## What's Changed'. Kept: the '###' sections other
     than download/install ones; the text before the first of them only if it isn't about the

@@ -3,7 +3,7 @@
 //
 //   tmx_preview <scene> <out.png> [WxH] [click X Y]...
 //
-// Scenes: panel, panel-compact, panel-pairing, panel-menus, playing, bingo,
+// Scenes: panel, panel-compact, panel-menus, playing, bingo,
 // connection, settings, status, about. `click X Y` (repeatable) clicks there
 // first, `1920x1080` sets the size. Map pictures are fetched from TMX like in the game,
 // so it needs the network; it waits for them before taking the picture.
@@ -28,10 +28,6 @@
 #include "textures.h"
 
 #pragma comment(lib, "d3d9.lib")
-
-namespace tmx::bridge {
-extern bool g_previewPairing;
-}
 
 namespace {
 
@@ -103,26 +99,22 @@ void fillState(const std::string& scene) {
 
     BoardHit hit;
     hit.boardId = "b1";
-    hit.title = "Friday night 5x5";
+    hit.title = "Weekly card";
     hit.idx = 8;
     hit.held = true;
     hit.holderName = "Brumm";
     hit.holderTime = 45020;
     hit.holderColor = rgb(96, 165, 250);
-    hit.selfReported = true;
     s.hits = {hit};
 
-    s.boards = {{"b1", "private", "Friday night 5x5", 5, "2026-10-20T20:00:00Z", 0, 0},
-                {"b2", "weekly", "Weekly card", 10, "2026-10-19T00:00:00Z", 0, 0},
-                {"b3", "private", "Red vs Blue", 4, "2026-10-25T18:00:00Z", 2, 1}};
+    s.boards = {{"b1", "weekly", "Weekly card", 5, "2027-10-20T20:00:00Z", 0, 0}};
     s.selectedBoard = "b1";
 
     BoardView& b = s.board;
     b.id = "b1";
-    b.title = "Friday night 5x5";
-    b.kind = "private";
+    b.title = "Weekly card";
+    b.kind = "weekly";
     b.size = 5;
-    b.verify = "trust";
     b.loaded = true;
     const unsigned colours[] = {rgb(250, 204, 21), rgb(96, 165, 250), rgb(244, 114, 182), rgb(74, 222, 128)};
     const char* holders[] = {"you", "Brumm", "Kestrel", "Ayla"};
@@ -159,15 +151,20 @@ void fillState(const std::string& scene) {
                 {"Kestrel", colours[2], 4, 0, 4, false, 0},
                 {"Ayla", colours[3], 2, 0, 2, false, 0}};
 
-    s.toast = "Replay handed to the browser.";
+    s.toast = "Replay uploaded to TMX.";
     s.toastUntil = 1e12;
+    // a long one: the box has to wrap it
+    s.popup = "Not faster than your own record on TMX, so it was not uploaded";
+    s.popupMap = "[PL] Paradise Lost";
+    s.popupKind = State::News::Bad;
+    s.popupUntil = 1e12;
     s.bingoToast = "Tile 3 taken by Kestrel";
     s.bingoToastUntil = 1e12;
     if (scene == "about" || scene == "panel-update") {
       s.update.status = UpdateInfo::Status::Available;
       s.update.version = "1.1.0";
       s.update.url = "https://github.com/cheatoskar/100-TMX-Bingo-Plugin/releases/tag/v1.1.0";
-      s.update.title = "100 TMX Bingo Plugin 1.1.0 - a menu in the look of TM Vibrant Shaders";
+      s.update.title = "100% TMX 1.2.0";
     }
     if (scene == "connection") {
       s.linked = false;
@@ -191,6 +188,8 @@ int main(int argc, char** argv) {
     if (arg == "click" && i + 2 < argc) {
       clicks.push_back({atoi(argv[i + 1]), atoi(argv[i + 2])});
       i += 2;
+    } else if (arg == "theme" && i + 1 < argc) {
+      config().theme = atoi(argv[++i]);
     } else if (arg.find('x') != std::string::npos) {
       sscanf_s(arg.c_str(), "%dx%d", &width, &height);
     }
@@ -226,7 +225,6 @@ int main(int argc, char** argv) {
   }
 
   fillState(scene);
-  bridge::g_previewPairing = scene == "panel-pairing";
   config().overlay = true;
   config().panelImages = scene != "panel-compact";
   static const char* const kPages[] = {"playing", "bingo", "connection", "settings", "status", "about"};

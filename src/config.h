@@ -65,6 +65,7 @@ struct Config {
    */
   int panelInput = 0;
   float overlayAlpha = 0.85f;
+  int theme = 0;  // 0 Stadium, 1 Exchange, 2 Classic (the look up to 1.1), as in Horizon Client
 
   // The board the panel is showing, remembered across sessions.
   std::string board;
@@ -74,19 +75,6 @@ struct Config {
   /** A release put off with "Later": the panel stops mentioning that one. */
   std::string skippedUpdate;
 
-  /**
-   * Put a finish straight onto a self-reported board without asking.
-   *
-   * On by default, at the project's request. The reservation that kept it off
-   * still stands and is worth keeping in view: an overlay that posts on
-   * somebody's behalf is how a friendly board turns sour, so the switch stays,
-   * it is named in plain words, and turning it off restores the button.
-   *
-   * It can only ever apply to a board whose setting is "no check" or "plugin
-   * and replay only" - everywhere else a tile is taken by a replay on TMX and
-   * the site goes and looks.
-   */
-  bool autoSubmitSelfReported = true;
 
   // VK_F9 by default: not bound by the game, and out of the way of the keys
   // people actually drive with.
